@@ -20,6 +20,10 @@ internal class Overlay : IDisposable
 	private float _zoom;
 	private bool _muted;
 	private string _customCss;
+	private string _title = "";
+
+	/// <summary>Raised when the address, title, loading state or history changes.</summary>
+	public event Action<NavStateMessage>? NavStateChanged;
 
 	public Overlay(string id, string url, float zoom, bool muted, int framerate, string customCss,
 		TextureRenderHandler renderHandler)
@@ -69,8 +73,15 @@ internal class Overlay : IDisposable
 			Mute(_muted);
 		};
 
+		_browser.AddressChanged += (_, _) => PublishNavState();
+		_browser.TitleChanged += (_, args) =>
+		{
+			_title = args.Title ?? "";
+			PublishNavState();
+		};
 		_browser.LoadingStateChanged += (_, args) =>
 		{
+			PublishNavState();
 			if (!args.IsLoading)
 			{
 				_browser.SetZoomLevel(ScaleZoomLevel(_zoom));
@@ -120,6 +131,35 @@ internal class Overlay : IDisposable
 		// Otherwise load regularly
 		_url = newUrl;
 		_browser?.Load(newUrl);
+	}
+
+	public void NavCommand(NavCommand command)
+	{
+		if (_browser is null || !_browser.IsBrowserInitialized) { return; }
+
+		switch (command)
+		{
+			case Common.Ipc.NavCommand.Back: _browser.Back(); break;
+			case Common.Ipc.NavCommand.Forward: _browser.Forward(); break;
+			case Common.Ipc.NavCommand.Reload: _browser.Reload(false); break;
+			case Common.Ipc.NavCommand.HardReload: _browser.Reload(true); break;
+			case Common.Ipc.NavCommand.Stop: _browser.Stop(); break;
+		}
+	}
+
+	private void PublishNavState()
+	{
+		if (_browser is null) { return; }
+
+		NavStateChanged?.Invoke(new NavStateMessage
+		{
+			Guid = Guid.Empty.ToByteArray(), // the caller fills in the real id
+			Url = _browser.Address ?? "",
+			Title = _title,
+			CanGoBack = _browser.CanGoBack,
+			CanGoForward = _browser.CanGoForward,
+			IsLoading = _browser.IsLoading
+		});
 	}
 
 	public void Zoom(float zoom)

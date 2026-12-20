@@ -28,6 +28,7 @@ internal class InlayConfiguration
 	public bool Muted;
 	public bool ActOptimizations;
 	public bool Fullscreen;
+	public bool Toolbar = true;
 	public bool HideOutOfCombat;
 	public bool HideInPvP;
 	public int HideDelay = 0;

@@ -17,9 +17,11 @@ table RpcCall(fs_serializer) {
     RemoveOverlay: RemoveOverlayMessage;
     MouseButton: MouseButtonMessage;
     KeyEvent: KeyEventMessage;
+    NavCommand: NavCommandMessage;
     
     // Renderer -> Plugin
     RendererReady: RendererReadyMessage;
     UpdateTexture: UpdateTextureMessage;
     SetCursor: SetCursorMessage;
+    NavState: NavStateMessage;
 }

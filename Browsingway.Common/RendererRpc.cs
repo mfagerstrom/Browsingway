@@ -16,6 +16,7 @@ public class RendererRpc(string name) : IpcBase(name)
 	public event Action<RemoveOverlayMessage>? RemoveOverlay;
 	public event Action<MouseButtonMessage>? MouseButton;
 	public event Action<KeyEventMessage>? KeyEvent;
+	public event Action<NavCommandMessage>? NavCommand;
 
 	public async Task RendererReady(bool bHasDxSharedTexturesSupport)
 	{
@@ -30,6 +31,11 @@ public class RendererRpc(string name) : IpcBase(name)
 	public async Task SetCursor(SetCursorMessage msg)
 	{
 		await SendCall(new RpcCall() { SetCursor = msg });
+	}
+
+	public async Task NavState(NavStateMessage msg)
+	{
+		await SendCall(new RpcCall() { NavState = msg });
 	}
 
 	protected override void HandleCall(RpcCall call)
@@ -65,6 +71,9 @@ public class RendererRpc(string name) : IpcBase(name)
 				break;
 			case { KeyEvent: not null }:
 				KeyEvent?.Invoke(call.KeyEvent);
+				break;
+			case { NavCommand: not null }:
+				NavCommand?.Invoke(call.NavCommand);
 				break;
 		}
 	}

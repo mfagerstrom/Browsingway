@@ -83,6 +83,7 @@ internal static class Program
 		_rpc.Navigate += RpcOnNavigate;
 		_rpc.Zoom += RpcOnZoom;
 		_rpc.KeyEvent += RpcOnKeyEvent;
+		_rpc.NavCommand += RpcOnNavCommand;
 		_rpc.MouseButton += RpcOnMouseButton;
 		_rpc.NewOverlay += RpcOnNewOverlay;
 		_rpc.RemoveOverlay += RpcOnRemoveOverlay;
@@ -100,6 +101,19 @@ internal static class Program
 			var guid = new Guid(msg.Guid.Span);
 			if (_overlays.TryGetValue(guid, out var overlay))
 				overlay.InjectUserCss(msg.Css);
+		}
+	}
+
+	private static void RpcOnNavCommand(NavCommandMessage msg)
+	{
+		lock (_lockIpc)
+		{
+			if (_isShuttingDown)
+				return;
+
+			var guid = new Guid(msg.Guid.Span);
+			if (_overlays.TryGetValue(guid, out var overlay))
+				overlay.NavCommand(msg.Command);
 		}
 	}
 
@@ -154,6 +168,12 @@ internal static class Program
 			Overlay overlay = new(msg.Id, msg.Url, msg.Zoom, msg.Muted, msg.Framerate, msg.CustomCss, renderHandler);
 			overlay.Initialise();
 			_overlays.Add(guid, overlay);
+
+			overlay.NavStateChanged += state =>
+			{
+				state.Guid = msg.Guid;
+				_ = _rpc.NavState(state);
+			};
 
 			renderHandler.CursorChanged += (o, cursor) =>
 			{

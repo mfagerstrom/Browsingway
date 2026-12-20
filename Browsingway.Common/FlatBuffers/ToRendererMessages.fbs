@@ -63,6 +63,11 @@ table MouseButtonMessage (fs_serializer) {
     Y : float;
 }
 
+table NavCommandMessage (fs_serializer) {
+    Guid : [ubyte] (required);
+    Command : NavCommand;
+}
+
 table KeyEventMessage (fs_serializer) {
     Guid : [ubyte] (required);
     Msg : int;

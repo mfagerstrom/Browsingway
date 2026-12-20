@@ -17,3 +17,12 @@ table SetCursorMessage (fs_serializer) {
     Cursor: Cursor;
     Guid: [ubyte] (required);
 }
+
+table NavStateMessage (fs_serializer) {
+    Guid : [ubyte] (required);
+    Url : string (required);
+    Title : string (required);
+    CanGoBack : bool;
+    CanGoForward : bool;
+    IsLoading : bool;
+}

@@ -10,6 +10,7 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 	public event Action<SetCursorMessage>? SetCursor;
 	public event Action<RendererReadyMessage>? RendererReady;
 	public event Action<UpdateTextureMessage>? UpdateTexture;
+	public event Action<NavStateMessage>? NavState;
 
 	// calls to the renderer
 	public async Task NewOverlay(NewOverlayMessage msg)
@@ -62,6 +63,11 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 		await SendCall(new RpcCall() { KeyEvent = new KeyEventMessage() { Guid = id.ToByteArray(), Msg = msg, WParam = wParam, LParam = lParam } });
 	}
 
+	public async Task NavCommand(Guid id, NavCommand command)
+	{
+		await SendCall(new RpcCall() { NavCommand = new NavCommandMessage() { Guid = id.ToByteArray(), Command = command } });
+	}
+
 	protected override void HandleCall(RpcCall call)
 	{
 		switch (call)
@@ -74,6 +80,9 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 				break;
 			case { UpdateTexture: not null }:
 				UpdateTexture?.Invoke(call.UpdateTexture);
+				break;
+			case { NavState: not null }:
+				NavState?.Invoke(call.NavState);
 				break;
 		}
 	}

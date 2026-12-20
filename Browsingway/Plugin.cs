@@ -108,6 +108,15 @@ public class Plugin : IDalamudPlugin
 				overlay?.SetCursor(msg.Cursor);
 			});
 		};
+		_renderProcess.Rpc.NavState += msg =>
+		{
+			Services.Framework.RunOnFrameworkThread(() =>
+			{
+				Guid guid = new(msg.Guid.Span);
+				if (_overlays.TryGetValue(guid, out Overlay? overlay))
+					overlay.SetNavState(msg.Url, msg.Title, msg.CanGoBack, msg.CanGoForward, msg.IsLoading);
+			});
+		};
 		_renderProcess.Rpc.UpdateTexture += msg =>
 		{
 			Services.Framework.RunOnFrameworkThread(() =>

@@ -45,6 +45,15 @@ enum Cursor : ubyte
 	BrowsingwayNoCapture
 }
 
+enum NavCommand : ubyte
+{
+	Back = 0,
+	Forward,
+	Reload,
+	HardReload,
+	Stop,
+}
+
 enum InputModifier : ubyte (bit_flags)
 {
     None = 0,

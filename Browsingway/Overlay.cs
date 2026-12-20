@@ -1,6 +1,7 @@
 using Browsingway.Common.Ipc;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 using System.Numerics;
@@ -25,6 +26,18 @@ internal class Overlay : IDisposable
 	private bool _windowFocused;
 	private long _timeLastInCombat;
 	private ISharedImmediateTexture? _texErrorIcon;
+
+	// browser state, as last reported by the renderer
+	private string _pageUrl = "";
+	private string _pageTitle = "";
+	private bool _canGoBack;
+	private bool _canGoForward;
+	private bool _isLoading;
+
+	// toolbar
+	private string _address = "";
+	private volatile bool _addressActive;
+	private Vector2 _pageOrigin;
 
 	public Overlay(RenderProcess renderProcess, InlayConfiguration overlayConfig, string pluginDir)
 	{
@@ -51,6 +64,20 @@ internal class Overlay : IDisposable
 	public void Navigate(string newUrl)
 	{
 		_ = _renderProcess.Rpc?.Navigate(RenderGuid, newUrl);
+	}
+
+	public void SetNavState(string url, string title, bool canGoBack, bool canGoForward, bool isLoading)
+	{
+		_pageUrl = url;
+		_pageTitle = title;
+		_canGoBack = canGoBack;
+		_canGoForward = canGoForward;
+		_isLoading = isLoading;
+	}
+
+	private void Command(NavCommand command)
+	{
+		_ = _renderProcess.Rpc?.NavCommand(RenderGuid, command);
 	}
 
 	public void InjectUserCss(string css)
@@ -89,7 +116,7 @@ internal class Overlay : IDisposable
 
 		// Bail if we're not focused or we're typethrough
 		// TODO: Revisit the focus check for UI stuff, might not hold
-		if (!_windowFocused || _overlayConfig.TypeThrough) { return (false, 0); }
+		if (!_windowFocused || _overlayConfig.TypeThrough || _addressActive) { return (false, 0); }
 
 		KeyEventType? eventType = msg switch
 		{
@@ -142,6 +169,9 @@ internal class Overlay : IDisposable
 			}
 		}
 
+		if (ShowToolbar) { DrawToolbar(); }
+
+		_pageOrigin = ImGui.GetCursorScreenPos();
 		HandleWindowSize();
 
 		// TODO: Browsingway.Renderer can take some time to spin up properly, should add a loading state.
@@ -179,6 +209,98 @@ internal class Overlay : IDisposable
 		}
 
 		ImGui.End();
+	}
+
+	private bool ShowToolbar => _overlayConfig.Toolbar && !_overlayConfig.Locked && !_overlayConfig.ClickThrough && !_overlayConfig.Fullscreen;
+
+	private void DrawToolbar()
+	{
+		const float rounding = 6f;
+		var accent = new Vector4(0.35f, 0.62f, 1f, 1f);
+		var draw = ImGui.GetWindowDrawList();
+		float button = ImGui.GetFrameHeight();
+		float gap = ImGui.GetStyle().ItemSpacing.X;
+		float top = ImGui.GetCursorScreenPos().Y;
+		float width = ImGui.GetContentRegionAvail().X;
+
+		ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, rounding);
+		ImGui.PushStyleColor(ImGuiCol.Button, 0);
+		ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(1f, 1f, 1f, 0.12f));
+		ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(1f, 1f, 1f, 0.2f));
+
+		if (NavButton("back", FontAwesomeIcon.ArrowLeft, _canGoBack, button)) { Command(NavCommand.Back); }
+
+		ImGui.SameLine(0, gap / 2);
+		if (NavButton("forward", FontAwesomeIcon.ArrowRight, _canGoForward, button)) { Command(NavCommand.Forward); }
+
+		ImGui.SameLine(0, gap / 2);
+		if (NavButton("reload", _isLoading ? FontAwesomeIcon.Times : FontAwesomeIcon.Redo, true, button))
+		{
+			Command(_isLoading ? NavCommand.Stop : (ImGui.GetIO().KeyShift ? NavCommand.HardReload : NavCommand.Reload));
+		}
+
+		ImGui.PopStyleColor(3);
+
+		// The address bar fills the rest of the row. While it is not being edited it shows the page's real address.
+		ImGui.SameLine(0, gap);
+		ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+		if (!_addressActive) { _address = _pageUrl == "about:blank" ? "" : _pageUrl; }
+
+		ImGui.PushStyleColor(ImGuiCol.FrameBg, new Vector4(0f, 0f, 0f, 0.35f));
+		ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, button / 2);
+		ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(button / 2, ImGui.GetStyle().FramePadding.Y));
+		bool submitted = ImGui.InputTextWithHint("##address", "Search or enter an address", ref _address, 2048,
+			ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.AutoSelectAll);
+		ImGui.PopStyleVar(2);
+		ImGui.PopStyleColor();
+
+		bool active = ImGui.IsItemActive();
+		if (active && !_addressActive) { _windowFocused = false; }
+
+		_addressActive = active;
+		if (submitted && _address.Trim().Length > 0) { Navigate(ToUrl(_address)); }
+
+		if (ImGui.IsItemHovered() && _pageTitle.Length > 0 && !active) { ImGui.SetTooltip(_pageTitle); }
+
+		ImGui.PopStyleVar();
+
+		// Thin progress line under the toolbar while a page is loading.
+		float lineY = top + button + ImGui.GetStyle().ItemSpacing.Y / 2 + 1;
+		float x0 = ImGui.GetWindowPos().X + ImGui.GetStyle().WindowPadding.X;
+		if (_isLoading)
+		{
+			float t = (float)(ImGui.GetTime() % 1.2) / 1.2f;
+			float len = width * 0.3f;
+			float start = x0 + (width + len) * t - len;
+			draw.AddRectFilled(new Vector2(MathF.Max(start, x0), lineY), new Vector2(MathF.Min(start + len, x0 + width), lineY + 2),
+				ImGui.GetColorU32(accent));
+		}
+		else
+		{
+			draw.AddRectFilled(new Vector2(x0, lineY), new Vector2(x0 + width, lineY + 1), ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.08f)));
+		}
+
+		ImGui.Dummy(new Vector2(0, 2));
+	}
+
+	private static bool NavButton(string id, FontAwesomeIcon icon, bool enabled, float size)
+	{
+		ImGui.BeginDisabled(!enabled);
+		ImGui.PushFont(UiBuilder.IconFont);
+		bool clicked = ImGui.Button($"{icon.ToIconString()}##{id}", new Vector2(size, size));
+		ImGui.PopFont();
+		ImGui.EndDisabled();
+		return clicked;
+	}
+
+	/// <summary>Turns what was typed in the address bar into something the browser can load: a full address, a bare domain, or a search.</summary>
+	private static string ToUrl(string text)
+	{
+		text = text.Trim();
+		if (text.Contains("://") || text.StartsWith("about:") || text.StartsWith("file:") || text.StartsWith("data:")) { return text; }
+
+		bool looksLikeHost = !text.Contains(' ') && (text.Contains('.') || text.StartsWith("localhost", StringComparison.OrdinalIgnoreCase));
+		return looksLikeHost ? "https://" + text : "https://duckduckgo.com/?q=" + Uri.EscapeDataString(text);
 	}
 
 	private ImGuiWindowFlags GetWindowFlags()
@@ -237,16 +359,15 @@ internal class Overlay : IDisposable
 
 		ImGuiIOPtr io = ImGui.GetIO();
 		Vector2 windowPos = ImGui.GetWindowPos();
-		Vector2 mousePos = io.MousePos - windowPos - ImGui.GetWindowContentRegionMin();
+		Vector2 mousePos = io.MousePos - _pageOrigin;
 
 		// Generally we want to use IsWindowHovered for hit checking, as it takes z-stacking into account -
 		// but when cursor isn't being actively captured, imgui will always return false - so fall back
 		// so a slightly more naive hover check, just to maintain a bit of flood prevention.
 		// TODO: Need to test how this will handle overlaps... fully transparent _shouldn't_ be accepting
 		//       clicks so shouuulllddd beee fineee???
-		bool hovered = _captureCursor
-			? ImGui.IsWindowHovered()
-			: ImGui.IsMouseHoveringRect(windowPos, windowPos + ImGui.GetWindowSize());
+		bool hovered = (!_captureCursor || ImGui.IsWindowHovered())
+		               && ImGui.IsMouseHoveringRect(_pageOrigin, _pageOrigin + _size);
 
 		// manage focus
 		MouseButton down = EncodeMouseButtons(io.MouseClicked);
@@ -305,7 +426,7 @@ internal class Overlay : IDisposable
 
 	private void HandleWindowSize()
 	{
-		Vector2 currentSize = ImGui.GetWindowContentRegionMax() - ImGui.GetWindowContentRegionMin();
+		Vector2 currentSize = ImGui.GetContentRegionAvail();
 		if (currentSize == _size || _resizing) { return; }
 
 		if (_size == Vector2.Zero)

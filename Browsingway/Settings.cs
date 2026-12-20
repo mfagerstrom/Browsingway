@@ -504,6 +504,11 @@ internal class Settings : IDisposable
 
 		ImGui.NextColumn();
 
+		dirty |= ImGui.Checkbox("Browser toolbar", ref overlayConfig.Toolbar);
+		if (ImGui.IsItemHovered()) { ImGui.SetTooltip("Show back, forward, reload and an address bar above the page. Hidden while the overlay is Locked, Click Through or Fullscreen."); }
+
+		ImGui.NextColumn();
+
 		dirty |= ImGui.Checkbox("Hide out of combat", ref overlayConfig.HideOutOfCombat);
 		if (ImGui.IsItemHovered()) { ImGui.SetTooltip("Hide this overlay when out-of-combat."); }
 
