@@ -126,12 +126,32 @@ internal class Overlay : IDisposable
 		}
 	}
 
+	/// <summary>
+	/// Under Wine the browser cannot find an emoji font by itself, so emoji in plain text (Discord channel names, for one) come out as boxes.
+	/// This declares the installed Noto Color Emoji under the names pages commonly list, but only for emoji, so everything else still
+	/// falls through to the next font in the page's own list.
+	/// </summary>
+	private const string EmojiCss =
+		"@font-face{font-family:'Arial';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
+		+ "@font-face{font-family:'Helvetica';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
+		+ "@font-face{font-family:'Helvetica Neue';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
+		+ "@font-face{font-family:'Segoe UI';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
+		+ "@font-face{font-family:'Roboto';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
+		+ "@font-face{font-family:'Noto Sans';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
+		+ "@font-face{font-family:'Open Sans';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
+		+ "@font-face{font-family:'Tahoma';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
+		+ "@font-face{font-family:'Verdana';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
+		+ "@font-face{font-family:'Segoe UI Emoji';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
+		+ "@font-face{font-family:'Apple Color Emoji';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}\n";
+
+	private const string EmojiRanges =
+		"U+203C,U+2049,U+20E3,U+2194-21AA,U+231A-23FF,U+24C2,U+25AA-25FE,U+2600-27BF,U+2934-2935,U+2B05-2B55,U+3030,U+303D,U+3297,U+3299,"
+		+ "U+FE0F,U+200D,U+1F000-1FAFF,U+E0020-E007F";
+
 	public void InjectUserCss(string css)
 	{
-		if (css.Length == 0 && _customCss.Length == 0)
-			return; // nothing to do
-
 		_customCss = css; // to reapply correctly on load
+		css = EmojiCss + css;
 
 		// escape rules
 		// ` -> \` to prevent end of string
