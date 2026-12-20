@@ -515,7 +515,7 @@ internal class Overlay : IDisposable
 
 		// The address bar fills the rest of the row. While it is not being edited it shows the page's real address.
 		ImGui.SameLine(0, gap);
-		ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - (button + gap / 2) * 2 - gap);
+		ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - (button + gap / 2) * 3 - gap);
 		if (!_addressActive) { _address = Current.PageUrl == "about:blank" ? "" : Current.PageUrl; }
 
 		if (_focusAddress)
@@ -564,6 +564,17 @@ internal class Overlay : IDisposable
 		if (ImGui.IsItemHovered()) { ImGui.SetTooltip("Bookmarks"); }
 
 		DrawBookmarkList();
+
+		// Hides the window. /browser brings it back, with its tabs as they were.
+		ImGui.SameLine(0, gap / 2);
+		if (NavButton("close", FontAwesomeIcon.Times, true, button))
+		{
+			_overlayConfig.Hidden = true;
+			_requestSave();
+		}
+
+		if (ImGui.IsItemHovered()) { ImGui.SetTooltip("Close the browser (type /browser to open it again)"); }
+
 		ImGui.PopStyleColor(3);
 
 		ImGui.PopStyleVar();
