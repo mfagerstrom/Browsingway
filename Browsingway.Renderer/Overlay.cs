@@ -21,6 +21,8 @@ internal class Overlay : IDisposable
 	private bool _muted;
 	private string _customCss;
 	private string _title = "";
+	private bool _focused;
+	private bool _visible = true;
 
 	/// <summary>Raised when the address, title, loading state or history changes.</summary>
 	public event Action<NavStateMessage>? NavStateChanged;
@@ -78,6 +80,11 @@ internal class Overlay : IDisposable
 		{
 			_browser.Size = new Size(size.Width, size.Height);
 			Mute(_muted);
+
+			// Focus and visibility can be asked for before the browser exists; apply what was asked for now.
+			var host = _browser.GetBrowserHost();
+			host.SetFocus(_focused);
+			if (!_visible) { host.WasHidden(true); }
 		};
 
 		_browser.AddressChanged += (_, _) => PublishNavState();
@@ -164,6 +171,7 @@ internal class Overlay : IDisposable
 	/// <summary>Tabs that are not shown stop painting, so they cost almost nothing.</summary>
 	public void SetVisible(bool visible)
 	{
+		_visible = visible;
 		if (_browser is null || !_browser.IsBrowserInitialized) { return; }
 
 		var host = _browser.GetBrowserHost();
@@ -174,6 +182,7 @@ internal class Overlay : IDisposable
 	/// <summary>Pages such as Discord only count messages as read while the browser believes it has focus.</summary>
 	public void SetFocus(bool focused)
 	{
+		_focused = focused;
 		if (_browser is null || !_browser.IsBrowserInitialized) { return; }
 
 		_browser.GetBrowserHost().SetFocus(focused);
