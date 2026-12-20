@@ -8,6 +8,9 @@ internal class Configuration : IPluginConfiguration
 {
 	public List<InlayConfiguration> Inlays = new();
 
+	/// <summary>The overlay that /browser opens and closes. Chosen the first time it is used.</summary>
+	public Guid BrowserOverlay;
+
 	/// <summary>Pages the player starred. Shared by every browser overlay.</summary>
 	public List<Bookmark> Bookmarks = new();
 

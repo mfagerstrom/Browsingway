@@ -1,4 +1,4 @@
-﻿using Dalamud.Interface;
+using Dalamud.Interface;
 using Dalamud.Bindings.ImGui;
 using System.Numerics;
 using System.Text.RegularExpressions;
@@ -158,25 +158,30 @@ internal class Settings : IDisposable
 		}
 	}
 
-	/// <summary>The overlay that /browser opens. It is made the first time and kept in the settings like any other.</summary>
-	public InlayConfiguration EnsureBrowser()
+	/// <summary>
+	/// The overlay that /browser opens and closes: the one used last time, otherwise the first browser-like overlay (not locked or
+	/// click-through), otherwise a new one called Browser. Existed tells whether it was there already.
+	/// </summary>
+	public (InlayConfiguration Browser, bool Existed) EnsureBrowser()
 	{
-		InlayConfiguration? browser = Config.Inlays.FirstOrDefault(o => o.Name == "Browser");
+		InlayConfiguration? browser = Config.Inlays.FirstOrDefault(o => o.Guid == Config.BrowserOverlay)
+		                              ?? Config.Inlays.FirstOrDefault(o => !o.Locked && !o.ClickThrough && !o.Fullscreen && o.Toolbar);
+		bool existed = browser is not null;
 		if (browser is null)
 		{
 			browser = new InlayConfiguration { Guid = Guid.NewGuid(), Name = "Browser", Url = "https://duckduckgo.com" };
 			Config.Inlays.Add(browser);
 			OverlayAdded?.Invoke(this, browser);
-			SaveSettings();
 		}
 		else if (browser.Disabled)
 		{
 			browser.Disabled = false;
 			OverlayAdded?.Invoke(this, browser);
-			SaveSettings();
 		}
 
-		return browser;
+		Config.BrowserOverlay = browser.Guid;
+		SaveSettings();
+		return (browser, existed);
 	}
 
 	public void SaveNow() => SaveSettings();

@@ -220,8 +220,7 @@ public class Plugin : IDalamudPlugin
 			return;
 		}
 
-		bool existed = _settings.Config.Inlays.Any(o => o.Name == "Browser" && !o.Disabled);
-		InlayConfiguration browser = _settings.EnsureBrowser();
+		(InlayConfiguration browser, bool existed) = _settings.EnsureBrowser();
 		args = args.Trim();
 		if (args.Length == 0)
 		{
