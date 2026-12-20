@@ -20,6 +20,8 @@ internal static class CefHandler
 		};
 		RootCachePath = settings.RootCachePath;
 		settings.CefCommandLineArgs["autoplay-policy"] = "no-user-gesture-required";
+		// There is no real GPU for WebGL under Wine, so allow the software renderer instead of logging an error for every page that asks.
+		settings.CefCommandLineArgs["enable-unsafe-swiftshader"] = "1";
 		if (Environment.IsPrivilegedProcess)
 		{
 			Console.Error.WriteLine(
