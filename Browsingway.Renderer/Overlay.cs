@@ -126,32 +126,37 @@ internal class Overlay : IDisposable
 		}
 	}
 
-	/// <summary>
-	/// Under Wine the browser cannot find an emoji font by itself, so emoji in plain text (Discord channel names, for one) come out as boxes.
-	/// This declares the installed Noto Color Emoji under the names pages commonly list, but only for emoji, so everything else still
-	/// falls through to the next font in the page's own list.
-	/// </summary>
-	private const string EmojiCss =
-		"@font-face{font-family:'Arial';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
-		+ "@font-face{font-family:'Helvetica';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
-		+ "@font-face{font-family:'Helvetica Neue';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
-		+ "@font-face{font-family:'Segoe UI';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
-		+ "@font-face{font-family:'Roboto';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
-		+ "@font-face{font-family:'Noto Sans';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
-		+ "@font-face{font-family:'Open Sans';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
-		+ "@font-face{font-family:'Tahoma';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
-		+ "@font-face{font-family:'Verdana';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
-		+ "@font-face{font-family:'Segoe UI Emoji';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}"
-		+ "@font-face{font-family:'Apple Color Emoji';src:local('Noto Color Emoji');unicode-range:" + EmojiRanges + "}\n";
+	// Fonts that pages commonly list. Declaring them again with a unicode-range makes the browser use ours for those characters only,
+	// and fall through to the page's next font for everything else.
+	private static readonly string[] CommonFamilies =
+	[
+		"Arial", "Helvetica", "Helvetica Neue", "Segoe UI", "Roboto", "Noto Sans", "Open Sans", "Tahoma", "Verdana",
+		"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji"
+	];
 
 	private const string EmojiRanges =
 		"U+203C,U+2049,U+20E3,U+2194-21AA,U+231A-23FF,U+24C2,U+25AA-25FE,U+2600-27BF,U+2934-2935,U+2B05-2B55,U+3030,U+303D,U+3297,U+3299,"
 		+ "U+FE0F,U+200D,U+1F000-1FAFF,U+E0020-E007F";
 
+	// Characters that act as spaces but that no font has a glyph for, such as the Hangul filler many Discord channel names use.
+	private const string BlankRanges =
+		"U+00AD,U+115F-1160,U+17B4-17B5,U+180E,U+2000-200B,U+202F,U+205F,U+2060,U+2062-2064,U+2800,U+3000,U+3164,U+FFA0";
+
+	// A tiny font whose only glyph is an empty space, for BlankRanges.
+	private const string BlankFont = "AAEAAAAKAIAAAwAgT1MvMkWf0v0AAAEoAAAAYGNtYXDZq/3TAAABkAAAALZnbHlmAAAAAAAAAlAAAAABaGVhZC2wcdIAAACsAAAANmhoZWEDIgEvAAAA5AAAACRobXR4A1IAAAAAAYgAAAAIbG9jYQAAAAAAAAJIAAAABm1heHAAAwACAAABCAAAACBuYW1lJiV1rgAAAlQAAABgcG9zdG1nc80AAAK0AAAALAABAAAAAQAA15g/7F8PPPUAAwPoAAAAAOdNGHkAAAAA500YeQAAAAAAAAAAAAAAAwACAAAAAAAAAAEAAAMg/zgAAAH0AAAAAAAAAAEAAAAAAAAAAAAAAAAAAAACAAEAAAACAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwGpAZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQAAACABEAAAAHABAAAAAAPz8/PwAAAK3/oAMg/zgAAAMgAMgAAAAAAAAAAAAAAAAAAAAgAAAB9AAAAV4AAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAogAAABoAEAADAAoArRFgF7UYDiALIC8gYCBkKAAwADFk/6D//wAAAK0RXxe0GA4gACAvIF8gYigAMAAxZP+g////VAAAAADn8wAA39IAAAAA2AHQAc6dAGEAAQAAABgAGgAAABoAAAAuADAAAAAAAAAAAAAAAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAAAAAAAAAAAAAAAAAAAAAAEADYAAQAAAAAAAQAHAAAAAQAAAAAAAgAHAAcAAwABBAkAAQAOAA4AAwABBAkAAgAOABxCV0JsYW5rUmVndWxhcgBCAFcAQgBsAGEAbgBrAFIAZQBnAHUAbABhAHIAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAABAgVibGFuaw==";
+
+	/// <summary>
+	/// Under Wine the browser has no good fallback fonts. Emoji come from Symbola when it is installed (it draws in one colour; the colour
+	/// emoji font cannot be drawn under Wine and would come out empty), and space-like characters get an empty glyph instead of a box.
+	/// </summary>
+	private static readonly string FallbackFontCss = string.Concat(CommonFamilies.Select(family =>
+		$"@font-face{{font-family:'{family}';src:local('Symbola');unicode-range:{EmojiRanges}}}"
+		+ $"@font-face{{font-family:'{family}';src:url(data:font/ttf;base64,{BlankFont});unicode-range:{BlankRanges}}}")) + "\n";
+
 	public void InjectUserCss(string css)
 	{
 		_customCss = css; // to reapply correctly on load
-		css = EmojiCss + css;
+		css = FallbackFontCss + css;
 
 		// escape rules
 		// ` -> \` to prevent end of string
