@@ -212,6 +212,14 @@ public class Plugin : IDalamudPlugin
 	{
 		if (_settings is null || _renderProcess is null) { return; }
 
+		if (args.TrimStart().StartsWith("import", StringComparison.OrdinalIgnoreCase))
+		{
+			string message = ChromeImport.Run(args.Trim()[6..].Trim(), _settings.Config.Bookmarks);
+			_settings.SaveNow();
+			Services.Chat.Print($"[Browsingway] {message}");
+			return;
+		}
+
 		bool existed = _settings.Config.Inlays.Any(o => o.Name == "Browser" && !o.Disabled);
 		InlayConfiguration browser = _settings.EnsureBrowser();
 		args = args.Trim();

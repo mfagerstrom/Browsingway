@@ -21,6 +21,9 @@ internal class Bookmark
 {
 	public string Title = "";
 	public string Url = "";
+
+	/// <summary>Where it sits, as folder names joined with "/". Empty for a page starred by hand.</summary>
+	public string Folder = "";
 }
 
 [Serializable]

@@ -630,38 +630,85 @@ internal class Overlay : IDisposable
 		ImGui.PopStyleColor(3);
 	}
 
+	private string _bookmarkSearch = "";
+
 	private void DrawBookmarkList()
 	{
+		ImGui.SetNextWindowSizeConstraints(new Vector2(260, 0), new Vector2(520, 560));
 		if (!ImGui.BeginPopup("##bookmarks")) { return; }
 
-		if (_config.Bookmarks.Count == 0) { ImGui.TextDisabled("No bookmarks yet. Star a page to keep it here."); }
-
-		Bookmark? removing = null;
-		foreach (Bookmark bookmark in _config.Bookmarks)
+		if (_config.Bookmarks.Count == 0)
 		{
-			ImGui.PushID(bookmark.Url);
-			if (ImGui.Selectable(bookmark.Title.Length > 60 ? bookmark.Title[..59] + "…" : bookmark.Title))
-			{
-				Navigate(bookmark.Url);
-				ImGui.CloseCurrentPopup();
-			}
-
-			if (ImGui.IsItemHovered())
-			{
-				ImGui.SetTooltip($"{bookmark.Url}\nRight-click to remove");
-				if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) { removing = bookmark; }
-			}
-
-			ImGui.PopID();
+			ImGui.TextDisabled("No bookmarks yet. Star a page to keep it here,");
+			ImGui.TextDisabled("or type /browser import to bring them in from Chrome.");
 		}
-
-		if (removing is not null)
+		else
 		{
-			_config.Bookmarks.Remove(removing);
-			_requestSave();
+			ImGui.SetNextItemWidth(-1);
+			ImGui.InputTextWithHint("##bmsearch", "Search bookmarks", ref _bookmarkSearch, 128);
+			ImGui.Separator();
+			Bookmark? removing = null;
+			string query = _bookmarkSearch.Trim();
+			if (query.Length > 0)
+			{
+				foreach (Bookmark bookmark in _config.Bookmarks
+					         .Where(b => b.Title.Contains(query, StringComparison.OrdinalIgnoreCase) || b.Url.Contains(query, StringComparison.OrdinalIgnoreCase))
+					         .Take(40))
+				{
+					DrawBookmark(bookmark, ref removing);
+				}
+			}
+			else
+			{
+				DrawBookmarkFolder("", ref removing);
+			}
+
+			if (removing is not null)
+			{
+				_config.Bookmarks.Remove(removing);
+				_requestSave();
+			}
 		}
 
 		ImGui.EndPopup();
+	}
+
+	/// <summary>One level of the bookmark tree: folders become sub-menus, then the pages directly inside.</summary>
+	private void DrawBookmarkFolder(string path, ref Bookmark? removing)
+	{
+		string prefix = path.Length == 0 ? "" : path + "/";
+		IEnumerable<string> folders = _config.Bookmarks
+			.Where(b => b.Folder.Length > 0 && (path.Length == 0 || b.Folder.StartsWith(prefix)))
+			.Select(b => b.Folder[prefix.Length..].Split('/')[0])
+			.Where(name => name.Length > 0)
+			.Distinct();
+		foreach (string name in folders)
+		{
+			if (!ImGui.BeginMenu($"{name}###{prefix}{name}")) { continue; }
+
+			DrawBookmarkFolder(prefix + name, ref removing);
+			ImGui.EndMenu();
+		}
+
+		foreach (Bookmark bookmark in _config.Bookmarks.Where(b => b.Folder == path)) { DrawBookmark(bookmark, ref removing); }
+	}
+
+	private void DrawBookmark(Bookmark bookmark, ref Bookmark? removing)
+	{
+		ImGui.PushID(bookmark.Folder + bookmark.Url);
+		if (ImGui.Selectable(bookmark.Title.Length > 60 ? bookmark.Title[..59] + "…" : bookmark.Title))
+		{
+			Navigate(bookmark.Url);
+			ImGui.CloseCurrentPopup();
+		}
+
+		if (ImGui.IsItemHovered())
+		{
+			ImGui.SetTooltip($"{bookmark.Url}\nRight-click to remove");
+			if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) { removing = bookmark; }
+		}
+
+		ImGui.PopID();
 	}
 
 	/// <summary>While typing in the address bar, lists matching bookmarks and visited pages underneath it.</summary>
