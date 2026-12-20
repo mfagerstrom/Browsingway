@@ -179,7 +179,7 @@ public class Plugin : IDalamudPlugin
 			return;
 		}
 
-		Overlay overlay = new(_renderProcess, overlayConfig, _pluginDir, _settings.RequestSave);
+		Overlay overlay = new(_renderProcess, overlayConfig, _pluginDir, _settings.RequestSave, _settings.Config);
 		_overlays.TryAdd(overlayConfig.Guid, overlay);
 	}
 

@@ -58,6 +58,8 @@ internal class Overlay : IDisposable
 	private ISharedImmediateTexture? _texErrorIcon;
 
 	private readonly Action _requestSave;
+	private readonly Configuration _config;
+	private bool _suggestionsHovered;
 	private readonly List<Tab> _tabs = [];
 	private int _active;
 	private Tab? _selectRequest;
@@ -70,9 +72,10 @@ internal class Overlay : IDisposable
 	private volatile bool _focusAddress;
 	private Vector2 _pageOrigin;
 
-	public Overlay(RenderProcess renderProcess, InlayConfiguration overlayConfig, string pluginDir, Action requestSave)
+	public Overlay(RenderProcess renderProcess, InlayConfiguration overlayConfig, string pluginDir, Action requestSave, Configuration config)
 	{
 		_requestSave = requestSave;
+		_config = config;
 		_renderProcess = renderProcess;
 		// TODO: handle that the correct way
 		_renderProcess.Crashed += (_, _) =>
@@ -127,6 +130,54 @@ internal class Overlay : IDisposable
 		tab.CanGoForward = canGoForward;
 		tab.IsLoading = isLoading;
 		Persist();
+		if (!isLoading) { RecordVisit(url, title); }
+	}
+
+	private static bool IsWebAddress(string url) => url.StartsWith("http://") || url.StartsWith("https://");
+
+	private void RecordVisit(string url, string title)
+	{
+		if (!IsWebAddress(url)) { return; }
+
+		HistoryEntry? entry = _config.History.FirstOrDefault(h => h.Url == url);
+		if (entry is null)
+		{
+			entry = new HistoryEntry { Url = url };
+		}
+		else if (entry.Title == title && DateTime.UtcNow - entry.LastVisit < TimeSpan.FromMinutes(1))
+		{
+			return;
+		}
+		else
+		{
+			_config.History.Remove(entry);
+		}
+
+		entry.Title = title.Length > 0 ? title : entry.Title;
+		entry.LastVisit = DateTime.UtcNow;
+		_config.History.Insert(0, entry);
+		if (_config.History.Count > 300) { _config.History.RemoveRange(300, _config.History.Count - 300); }
+
+		_requestSave();
+	}
+
+	private Bookmark? BookmarkFor(string url) => _config.Bookmarks.FirstOrDefault(b => b.Url == url);
+
+	private void ToggleBookmark()
+	{
+		string url = Current.PageUrl;
+		if (!IsWebAddress(url)) { return; }
+
+		if (BookmarkFor(url) is { } existing)
+		{
+			_config.Bookmarks.Remove(existing);
+		}
+		else
+		{
+			_config.Bookmarks.Add(new Bookmark { Url = url, Title = Current.Title.Length > 0 ? Current.Title : url });
+		}
+
+		_requestSave();
 	}
 
 	/// <summary>Remembers the open tabs in the settings, so they come back after a restart.</summary>
@@ -404,7 +455,7 @@ internal class Overlay : IDisposable
 
 		// The address bar fills the rest of the row. While it is not being edited it shows the page's real address.
 		ImGui.SameLine(0, gap);
-		ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+		ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - (button + gap / 2) * 2 - gap);
 		if (!_addressActive) { _address = Current.PageUrl == "about:blank" ? "" : Current.PageUrl; }
 
 		if (_focusAddress)
@@ -429,6 +480,32 @@ internal class Overlay : IDisposable
 
 		if (ImGui.IsItemHovered() && Current.Title.Length > 0 && !active) { ImGui.SetTooltip(Current.Title); }
 
+		Vector2 inputMin = ImGui.GetItemRectMin();
+		Vector2 inputMax = ImGui.GetItemRectMax();
+		DrawSuggestions(inputMin, inputMax, active);
+
+		// Star the page, and open the list of starred pages.
+		ImGui.PushStyleColor(ImGuiCol.Button, 0);
+		ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(1f, 1f, 1f, 0.12f));
+		ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(1f, 1f, 1f, 0.2f));
+		bool starred = BookmarkFor(Current.PageUrl) is not null;
+		ImGui.SameLine(0, gap / 2);
+		if (starred) { ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.8f, 0.25f, 1f)); }
+
+		if (NavButton("star", FontAwesomeIcon.Star, IsWebAddress(Current.PageUrl), button)) { ToggleBookmark(); }
+
+		if (starred) { ImGui.PopStyleColor(); }
+
+		if (ImGui.IsItemHovered()) { ImGui.SetTooltip(starred ? "Remove bookmark" : "Bookmark this page"); }
+
+		ImGui.SameLine(0, gap / 2);
+		if (NavButton("bookmarks", FontAwesomeIcon.Bookmark, true, button)) { ImGui.OpenPopup("##bookmarks"); }
+
+		if (ImGui.IsItemHovered()) { ImGui.SetTooltip("Bookmarks"); }
+
+		DrawBookmarkList();
+		ImGui.PopStyleColor(3);
+
 		ImGui.PopStyleVar();
 
 		// Thin progress line under the toolbar while a page is loading.
@@ -448,6 +525,92 @@ internal class Overlay : IDisposable
 		}
 
 		ImGui.Dummy(new Vector2(0, 2));
+	}
+
+	private void DrawBookmarkList()
+	{
+		if (!ImGui.BeginPopup("##bookmarks")) { return; }
+
+		if (_config.Bookmarks.Count == 0) { ImGui.TextDisabled("No bookmarks yet. Star a page to keep it here."); }
+
+		Bookmark? removing = null;
+		foreach (Bookmark bookmark in _config.Bookmarks)
+		{
+			ImGui.PushID(bookmark.Url);
+			if (ImGui.Selectable(bookmark.Title.Length > 60 ? bookmark.Title[..59] + "…" : bookmark.Title))
+			{
+				Navigate(bookmark.Url);
+				ImGui.CloseCurrentPopup();
+			}
+
+			if (ImGui.IsItemHovered())
+			{
+				ImGui.SetTooltip($"{bookmark.Url}\nRight-click to remove");
+				if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) { removing = bookmark; }
+			}
+
+			ImGui.PopID();
+		}
+
+		if (removing is not null)
+		{
+			_config.Bookmarks.Remove(removing);
+			_requestSave();
+		}
+
+		ImGui.EndPopup();
+	}
+
+	/// <summary>While typing in the address bar, lists matching bookmarks and visited pages underneath it.</summary>
+	private void DrawSuggestions(Vector2 inputMin, Vector2 inputMax, bool typing)
+	{
+		string query = _address.Trim();
+		if ((!typing && !_suggestionsHovered) || query.Length == 0 || query == Current.PageUrl)
+		{
+			_suggestionsHovered = false;
+			return;
+		}
+
+		var matches = _config.Bookmarks.Select(b => (b.Title, b.Url, Starred: true))
+			.Concat(_config.History.Select(h => (h.Title, h.Url, Starred: false)))
+			.Where(m => m.Url.Contains(query, StringComparison.OrdinalIgnoreCase) || m.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
+			.DistinctBy(m => m.Url)
+			.Take(7)
+			.ToList();
+		if (matches.Count == 0)
+		{
+			_suggestionsHovered = false;
+			return;
+		}
+
+		ImGui.SetNextWindowPos(new Vector2(inputMin.X, inputMax.Y + 2));
+		ImGui.SetNextWindowSize(new Vector2(inputMax.X - inputMin.X, 0));
+		ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 8f);
+		const ImGuiWindowFlags flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize
+		                               | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoScrollbar
+		                               | ImGuiWindowFlags.AlwaysAutoResize;
+		string? chosen = null;
+		if (ImGui.Begin($"##suggestions{_overlayConfig.Guid}", flags))
+		{
+			foreach (var match in matches)
+			{
+				ImGui.PushID(match.Url);
+				string title = match.Title.Length > 0 ? match.Title : match.Url;
+				if (ImGui.Selectable(title.Length > 50 ? title[..49] + "…" : title)) { chosen = match.Url; }
+
+				ImGui.PopID();
+			}
+
+			_suggestionsHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
+		}
+
+		ImGui.End();
+		ImGui.PopStyleVar();
+		if (chosen is not null)
+		{
+			_suggestionsHovered = false;
+			Navigate(chosen);
+		}
 	}
 
 	private void DrawTabs()

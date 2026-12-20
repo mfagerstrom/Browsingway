@@ -7,7 +7,28 @@ namespace Browsingway;
 internal class Configuration : IPluginConfiguration
 {
 	public List<InlayConfiguration> Inlays = new();
+
+	/// <summary>Pages the player starred. Shared by every browser overlay.</summary>
+	public List<Bookmark> Bookmarks = new();
+
+	/// <summary>Pages visited, newest first, used to suggest addresses while typing.</summary>
+	public List<HistoryEntry> History = new();
 	public int Version { get; set; } = 0;
+}
+
+[Serializable]
+internal class Bookmark
+{
+	public string Title = "";
+	public string Url = "";
+}
+
+[Serializable]
+internal class HistoryEntry
+{
+	public string Title = "";
+	public string Url = "";
+	public DateTime LastVisit;
 }
 
 [Serializable]
