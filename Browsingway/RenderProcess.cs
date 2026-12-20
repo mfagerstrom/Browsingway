@@ -13,7 +13,7 @@ internal class RenderProcess : IDisposable
 	private readonly string _configDir;
 	private readonly DependencyManager _dependencyManager;
 
-	private readonly string _ipcChannelName;
+	private string _ipcChannelName;
 
 	private readonly string _keepAliveHandleName;
 	private readonly int _parentPid;
@@ -37,7 +37,7 @@ internal class RenderProcess : IDisposable
 	)
 	{
 		_keepAliveHandleName = $"BrowsingwayRendererKeepAlive{pid}";
-		_ipcChannelName = $"BrowsingwayRendererIpcChannel{pid}";
+		_ipcChannelName = NewChannelName(pid);
 		_dependencyManager = dependencyManager;
 		_pluginDir = pluginDir;
 		_configDir = configDir;
@@ -47,6 +47,12 @@ internal class RenderProcess : IDisposable
 
 		_process = SetupProcess();
 	}
+
+	/// <summary>
+	/// Every renderer gets a channel of its own. With a name that only depends on the game's process id, a renderer that has not
+	/// fully exited yet (slow under Wine) still holds the old channel, and the next one fails with "File already exists".
+	/// </summary>
+	private static string NewChannelName(int pid) => $"BrowsingwayRendererIpcChannel{pid}-{Guid.NewGuid():N}";
 
 	public void Dispose()
 	{
@@ -116,6 +122,15 @@ internal class RenderProcess : IDisposable
 				{
 					// process crashed, restart
 					_restartCount++;
+					BrowsingwayRpc? previous = Rpc;
+					_ipcChannelName = NewChannelName(_parentPid);
+					Rpc = new BrowsingwayRpc(_ipcChannelName);
+					if (previous is not null)
+					{
+						Rpc.CopyHandlersFrom(previous);
+						previous.Dispose();
+					}
+
 					Services.PluginLog.Error($"Render process crashed - will restart asap (attempt {_restartCount}/{_maxRestarts}).");
 					_process = SetupProcess();
 					_process.Start();

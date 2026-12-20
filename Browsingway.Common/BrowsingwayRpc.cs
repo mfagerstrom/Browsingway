@@ -15,6 +15,18 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 	public event Action<FindResultMessage>? FindResult;
 	public event Action<DownloadMessage>? Download;
 
+	/// <summary>Carries the subscribers over to a new channel after the renderer was restarted.</summary>
+	public void CopyHandlersFrom(BrowsingwayRpc other)
+	{
+		SetCursor = other.SetCursor;
+		RendererReady = other.RendererReady;
+		UpdateTexture = other.UpdateTexture;
+		NavState = other.NavState;
+		OpenTab = other.OpenTab;
+		FindResult = other.FindResult;
+		Download = other.Download;
+	}
+
 	// calls to the renderer
 	public async Task NewOverlay(NewOverlayMessage msg)
 	{
