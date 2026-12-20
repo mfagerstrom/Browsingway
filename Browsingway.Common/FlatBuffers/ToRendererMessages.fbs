@@ -73,6 +73,14 @@ table VisibilityMessage (fs_serializer) {
     Visible : bool;
 }
 
+table FindMessage (fs_serializer) {
+    Guid : [ubyte] (required);
+    Text : string (required);
+    Forward : bool;
+    FindNext : bool;
+    Stop : bool;
+}
+
 table KeyEventMessage (fs_serializer) {
     Guid : [ubyte] (required);
     Msg : int;

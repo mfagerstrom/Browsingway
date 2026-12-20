@@ -18,6 +18,7 @@ public class RendererRpc(string name) : IpcBase(name)
 	public event Action<KeyEventMessage>? KeyEvent;
 	public event Action<NavCommandMessage>? NavCommand;
 	public event Action<VisibilityMessage>? Visibility;
+	public event Action<FindMessage>? Find;
 
 	public async Task RendererReady(bool bHasDxSharedTexturesSupport)
 	{
@@ -42,6 +43,11 @@ public class RendererRpc(string name) : IpcBase(name)
 	public async Task OpenTab(Guid id, string url)
 	{
 		await SendCall(new RpcCall() { OpenTab = new OpenTabMessage() { Guid = id.ToByteArray(), Url = url } });
+	}
+
+	public async Task FindResult(Guid id, int count, int active)
+	{
+		await SendCall(new RpcCall() { FindResult = new FindResultMessage() { Guid = id.ToByteArray(), Count = count, Active = active } });
 	}
 
 	protected override void HandleCall(RpcCall call)
@@ -83,6 +89,9 @@ public class RendererRpc(string name) : IpcBase(name)
 				break;
 			case { Visibility: not null }:
 				Visibility?.Invoke(call.Visibility);
+				break;
+			case { Find: not null }:
+				Find?.Invoke(call.Find);
 				break;
 		}
 	}

@@ -19,6 +19,7 @@ table RpcCall(fs_serializer) {
     KeyEvent: KeyEventMessage;
     NavCommand: NavCommandMessage;
     Visibility: VisibilityMessage;
+    Find: FindMessage;
     
     // Renderer -> Plugin
     RendererReady: RendererReadyMessage;
@@ -26,4 +27,5 @@ table RpcCall(fs_serializer) {
     SetCursor: SetCursorMessage;
     NavState: NavStateMessage;
     OpenTab: OpenTabMessage;
+    FindResult: FindResultMessage;
 }

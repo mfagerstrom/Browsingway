@@ -31,3 +31,9 @@ table OpenTabMessage (fs_serializer) {
     Guid : [ubyte] (required);
     Url : string (required);
 }
+
+table FindResultMessage (fs_serializer) {
+    Guid : [ubyte] (required);
+    Count : int;
+    Active : int;
+}

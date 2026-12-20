@@ -85,6 +85,7 @@ internal static class Program
 		_rpc.KeyEvent += RpcOnKeyEvent;
 		_rpc.NavCommand += RpcOnNavCommand;
 		_rpc.Visibility += RpcOnVisibility;
+		_rpc.Find += RpcOnFind;
 		_rpc.MouseButton += RpcOnMouseButton;
 		_rpc.NewOverlay += RpcOnNewOverlay;
 		_rpc.RemoveOverlay += RpcOnRemoveOverlay;
@@ -102,6 +103,19 @@ internal static class Program
 			var guid = new Guid(msg.Guid.Span);
 			if (_overlays.TryGetValue(guid, out var overlay))
 				overlay.InjectUserCss(msg.Css);
+		}
+	}
+
+	private static void RpcOnFind(FindMessage msg)
+	{
+		lock (_lockIpc)
+		{
+			if (_isShuttingDown)
+				return;
+
+			var guid = new Guid(msg.Guid.Span);
+			if (_overlays.TryGetValue(guid, out var overlay))
+				overlay.Find(msg.Text, msg.Forward, msg.FindNext, msg.Stop);
 		}
 	}
 
@@ -183,6 +197,7 @@ internal static class Program
 			overlay.Initialise();
 			_overlays.Add(guid, overlay);
 
+			overlay.FindResult += (count, active) => _ = _rpc.FindResult(guid, count, active);
 			overlay.NewWindowRequested += url => _ = _rpc.OpenTab(guid, url);
 			overlay.NavStateChanged += state =>
 			{

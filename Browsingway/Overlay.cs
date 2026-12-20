@@ -60,6 +60,14 @@ internal class Overlay : IDisposable
 	private readonly Action _requestSave;
 	private readonly Configuration _config;
 	private bool _suggestionsHovered;
+
+	// find in page
+	private bool _findOpen;
+	private bool _focusFind;
+	private volatile bool _findActive;
+	private string _findText = "";
+	private int _findCount;
+	private int _findIndex;
 	private readonly List<Tab> _tabs = [];
 	private int _active;
 	private Tab? _selectRequest;
@@ -205,6 +213,35 @@ internal class Overlay : IDisposable
 		}
 	}
 
+	public void SetFindResult(Guid id, int count, int active)
+	{
+		if (FindTab(id) != Current) { return; }
+
+		_findCount = count;
+		_findIndex = active;
+	}
+
+	private void Find(bool forward, bool findNext)
+	{
+		_findCount = 0;
+		_findIndex = 0;
+		_ = _renderProcess.Rpc?.Find(Current.Guid, _findText, forward, findNext, false);
+	}
+
+	private void CloseFind()
+	{
+		_findOpen = false;
+		_findActive = false;
+		_ = _renderProcess.Rpc?.Find(Current.Guid, "", true, false, true);
+	}
+
+	private void ChangeZoom(float delta)
+	{
+		_overlayConfig.Zoom = delta == 0 ? 100f : Math.Clamp(_overlayConfig.Zoom + delta, 25f, 500f);
+		Zoom(_overlayConfig.Zoom);
+		_requestSave();
+	}
+
 	/// <summary>A page asked for a new window: it opens as a tab next to the others.</summary>
 	public void OpenTab(string url) => AddTab(url, false);
 
@@ -241,6 +278,20 @@ internal class Overlay : IDisposable
 			Command(NativeMethods.IsKeyDown(VirtualKey.Shift) || ctrl ? NavCommand.HardReload : NavCommand.Reload);
 			return true;
 		}
+
+		if (ctrl && key == VirtualKey.F)
+		{
+			_findOpen = true;
+			_focusFind = true;
+			_windowFocused = false;
+			return true;
+		}
+
+		if (ctrl && (key == VirtualKey.OemPlus || key == VirtualKey.Add)) { ChangeZoom(10); return true; }
+
+		if (ctrl && (key == VirtualKey.OemMinus || key == VirtualKey.Subtract)) { ChangeZoom(-10); return true; }
+
+		if (ctrl && key == VirtualKey.Zero) { ChangeZoom(0); return true; }
 
 		if (ctrl && key == VirtualKey.T)
 		{
@@ -319,7 +370,7 @@ internal class Overlay : IDisposable
 
 		// Bail if we're not focused or we're typethrough
 		// TODO: Revisit the focus check for UI stuff, might not hold
-		if (!_windowFocused || _overlayConfig.TypeThrough || _addressActive) { return (false, 0); }
+		if (!_windowFocused || _overlayConfig.TypeThrough || _addressActive || _findActive) { return (false, 0); }
 
 		KeyEventType? eventType = msg switch
 		{
@@ -379,6 +430,7 @@ internal class Overlay : IDisposable
 		{
 			DrawTabs();
 			DrawToolbar();
+			if (_findOpen) { DrawFindBar(); }
 		}
 
 		Persist();
@@ -525,6 +577,49 @@ internal class Overlay : IDisposable
 		}
 
 		ImGui.Dummy(new Vector2(0, 2));
+	}
+
+	private void DrawFindBar()
+	{
+		float button = ImGui.GetFrameHeight();
+		if (_focusFind)
+		{
+			_focusFind = false;
+			ImGui.SetKeyboardFocusHere();
+		}
+
+		ImGui.PushStyleColor(ImGuiCol.FrameBg, new Vector4(0f, 0f, 0f, 0.35f));
+		ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, button / 2);
+		ImGui.SetNextItemWidth(MathF.Max(120f, ImGui.GetContentRegionAvail().X - button * 3 - 90f));
+		bool changed = ImGui.InputTextWithHint("##find", "Find in page", ref _findText, 256, ImGuiInputTextFlags.EnterReturnsTrue);
+		ImGui.PopStyleVar();
+		ImGui.PopStyleColor();
+		bool active = ImGui.IsItemActive();
+		if (active && !_findActive) { _windowFocused = false; }
+
+		_findActive = active;
+		if (active && ImGui.IsKeyPressed(ImGuiKey.Escape)) { CloseFind(); return; }
+
+		// Typing searches from the start; Enter steps to the next match, Shift+Enter to the one before.
+		if (changed && _findText.Length > 0) { Find(!ImGui.GetIO().KeyShift, true); }
+		else if (ImGui.IsItemEdited()) { Find(true, false); }
+
+		ImGui.SameLine();
+		ImGui.TextDisabled(_findText.Length == 0 ? "" : _findCount == 0 ? "No matches" : $"{_findIndex} of {_findCount}");
+
+		ImGui.PushStyleColor(ImGuiCol.Button, 0);
+		ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(1f, 1f, 1f, 0.12f));
+		ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(1f, 1f, 1f, 0.2f));
+		ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - button * 3 - ImGui.GetStyle().ItemSpacing.X * 2);
+		if (NavButton("findprev", FontAwesomeIcon.ArrowUp, _findText.Length > 0, button)) { Find(false, true); }
+
+		ImGui.SameLine();
+		if (NavButton("findnext", FontAwesomeIcon.ArrowDown, _findText.Length > 0, button)) { Find(true, true); }
+
+		ImGui.SameLine();
+		if (NavButton("findclose", FontAwesomeIcon.Times, true, button)) { CloseFind(); }
+
+		ImGui.PopStyleColor(3);
 	}
 
 	private void DrawBookmarkList()

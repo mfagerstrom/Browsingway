@@ -12,6 +12,7 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 	public event Action<UpdateTextureMessage>? UpdateTexture;
 	public event Action<NavStateMessage>? NavState;
 	public event Action<OpenTabMessage>? OpenTab;
+	public event Action<FindResultMessage>? FindResult;
 
 	// calls to the renderer
 	public async Task NewOverlay(NewOverlayMessage msg)
@@ -74,6 +75,11 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 		await SendCall(new RpcCall() { Visibility = new VisibilityMessage() { Guid = id.ToByteArray(), Visible = visible } });
 	}
 
+	public async Task Find(Guid id, string text, bool forward, bool findNext, bool stop)
+	{
+		await SendCall(new RpcCall() { Find = new FindMessage() { Guid = id.ToByteArray(), Text = text, Forward = forward, FindNext = findNext, Stop = stop } });
+	}
+
 	protected override void HandleCall(RpcCall call)
 	{
 		switch (call)
@@ -92,6 +98,9 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 				break;
 			case { OpenTab: not null }:
 				OpenTab?.Invoke(call.OpenTab);
+				break;
+			case { FindResult: not null }:
+				FindResult?.Invoke(call.FindResult);
 				break;
 		}
 	}

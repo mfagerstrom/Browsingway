@@ -28,6 +28,9 @@ internal class Overlay : IDisposable
 	/// <summary>Raised when the page asks for a new window, with the address it wants.</summary>
 	public event Action<string>? NewWindowRequested;
 
+	/// <summary>Raised with the number of matches and the selected one while finding text on the page.</summary>
+	public event Action<int, int>? FindResult;
+
 	public Overlay(string id, string url, float zoom, bool muted, int framerate, string customCss,
 		TextureRenderHandler renderHandler)
 	{
@@ -58,6 +61,7 @@ internal class Overlay : IDisposable
 		_browser = new ChromiumWebBrowser(_url, automaticallyCreateBrowser: false, requestContext: rc);
 		_browser.RenderHandler = RenderHandler;
 		_browser.MenuHandler = new CefMenuHandler();
+		_browser.FindHandler = new FindResultHandler((count, active) => FindResult?.Invoke(count, active));
 		_browser.LifeSpanHandler = new PopupHandler(url => NewWindowRequested?.Invoke(url));
 		Rect size = RenderHandler.GetViewRect();
 
@@ -161,6 +165,19 @@ internal class Overlay : IDisposable
 		var host = _browser.GetBrowserHost();
 		host.WasHidden(!visible);
 		if (visible) { host.Invalidate(PaintElementType.View); }
+	}
+
+	public void Find(string text, bool forward, bool findNext, bool stop)
+	{
+		if (_browser is null || !_browser.IsBrowserInitialized) { return; }
+
+		if (stop || text.Length == 0)
+		{
+			_browser.GetBrowserHost().StopFinding(true);
+			return;
+		}
+
+		_browser.GetBrowserHost().Find(text, forward, false, findNext);
 	}
 
 	public void NavCommand(NavCommand command)

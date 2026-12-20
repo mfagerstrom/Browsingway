@@ -115,6 +115,14 @@ public class Plugin : IDalamudPlugin
 				_overlays.Values.FirstOrDefault(o => o.OwnsTab(guid))?.SetNavState(guid, msg.Url, msg.Title, msg.CanGoBack, msg.CanGoForward, msg.IsLoading);
 			});
 		};
+		_renderProcess.Rpc.FindResult += msg =>
+		{
+			Services.Framework.RunOnFrameworkThread(() =>
+			{
+				Guid guid = new(msg.Guid.Span);
+				_overlays.Values.FirstOrDefault(o => o.OwnsTab(guid))?.SetFindResult(guid, msg.Count, msg.Active);
+			});
+		};
 		_renderProcess.Rpc.OpenTab += msg =>
 		{
 			Services.Framework.RunOnFrameworkThread(() =>
