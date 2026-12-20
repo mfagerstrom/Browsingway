@@ -68,6 +68,11 @@ table NavCommandMessage (fs_serializer) {
     Command : NavCommand;
 }
 
+table VisibilityMessage (fs_serializer) {
+    Guid : [ubyte] (required);
+    Visible : bool;
+}
+
 table KeyEventMessage (fs_serializer) {
     Guid : [ubyte] (required);
     Msg : int;

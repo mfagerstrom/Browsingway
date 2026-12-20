@@ -25,8 +25,11 @@ internal class Tab(Guid guid, string url)
 	public ImGuiMouseCursor Cursor;
 
 	// as last reported by the renderer
-	public string PageUrl = "";
+	public string PageUrl = url;
 	public string Title = "";
+
+	/// <summary>Whether the renderer was last told this tab is on screen.</summary>
+	public bool SentVisible = true;
 	public bool CanGoBack;
 	public bool CanGoForward;
 	public bool IsLoading;
@@ -54,6 +57,7 @@ internal class Overlay : IDisposable
 	private long _timeLastInCombat;
 	private ISharedImmediateTexture? _texErrorIcon;
 
+	private readonly Action _requestSave;
 	private readonly List<Tab> _tabs = [];
 	private int _active;
 	private Tab? _selectRequest;
@@ -66,8 +70,9 @@ internal class Overlay : IDisposable
 	private volatile bool _focusAddress;
 	private Vector2 _pageOrigin;
 
-	public Overlay(RenderProcess renderProcess, InlayConfiguration overlayConfig, string pluginDir)
+	public Overlay(RenderProcess renderProcess, InlayConfiguration overlayConfig, string pluginDir, Action requestSave)
 	{
+		_requestSave = requestSave;
 		_renderProcess = renderProcess;
 		// TODO: handle that the correct way
 		_renderProcess.Crashed += (_, _) =>
@@ -80,7 +85,14 @@ internal class Overlay : IDisposable
 		};
 
 		_overlayConfig = overlayConfig;
-		_tabs.Add(new Tab(overlayConfig.Guid, overlayConfig.Url));
+		foreach (string saved in overlayConfig.Tabs.Where(url => url.Length > 0))
+		{
+			_tabs.Add(new Tab(_tabs.Count == 0 ? overlayConfig.Guid : Guid.NewGuid(), saved));
+		}
+
+		if (_tabs.Count == 0) { _tabs.Add(new Tab(overlayConfig.Guid, overlayConfig.Url)); }
+
+		_active = Math.Clamp(overlayConfig.ActiveTab, 0, _tabs.Count - 1);
 		_texErrorIcon = Services.TextureProvider.GetFromFile(Path.Combine(pluginDir, "dead.png"));
 	}
 
@@ -108,10 +120,38 @@ internal class Overlay : IDisposable
 		if (FindTab(id) is not { } tab) { return; }
 
 		tab.PageUrl = url;
+		if (url.Length > 0) { tab.Url = url; }
+
 		tab.Title = title;
 		tab.CanGoBack = canGoBack;
 		tab.CanGoForward = canGoForward;
 		tab.IsLoading = isLoading;
+		Persist();
+	}
+
+	/// <summary>Remembers the open tabs in the settings, so they come back after a restart.</summary>
+	private void Persist()
+	{
+		List<string> urls = _tabs.Select(t => t.Url).ToList();
+		int active = Math.Clamp(_active, 0, urls.Count - 1);
+		if (urls.SequenceEqual(_overlayConfig.Tabs) && active == _overlayConfig.ActiveTab) { return; }
+
+		_overlayConfig.Tabs = urls;
+		_overlayConfig.ActiveTab = active;
+		_requestSave();
+	}
+
+	/// <summary>Tells the renderer which tabs are on screen, so the others stop painting.</summary>
+	private void UpdateVisibility(bool overlayShown)
+	{
+		foreach (Tab tab in _tabs)
+		{
+			bool visible = overlayShown && tab == Current;
+			if (tab.SentVisible == visible) { continue; }
+
+			tab.SentVisible = visible;
+			_ = _renderProcess.Rpc?.Visibility(tab.Guid, visible);
+		}
 	}
 
 	/// <summary>A page asked for a new window: it opens as a tab next to the others.</summary>
@@ -121,6 +161,7 @@ internal class Overlay : IDisposable
 	{
 		var tab = new Tab(Guid.NewGuid(), url);
 		_tabs.Add(tab);
+		Persist();
 		_selectRequest = tab;
 		_focusAddress = focusAddress;
 	}
@@ -136,6 +177,7 @@ internal class Overlay : IDisposable
 		_ = _renderProcess.Rpc?.RemoveOverlay(tab.Guid);
 		_active = wasActive ? Math.Clamp(index - 1, 0, _tabs.Count - 1) : _tabs.IndexOf(Current);
 		_selectRequest = Current;
+		Persist();
 	}
 
 	/// <summary>F5 and Ctrl+R reload, Alt+Left and Alt+Right go back and forward, Ctrl+L jumps to the address bar.</summary>
@@ -256,6 +298,7 @@ internal class Overlay : IDisposable
 		    (_overlayConfig.HideInPvP && Services.ClientState.IsPvP))
 		{
 			_mouseInWindow = false;
+			UpdateVisibility(false);
 			return;
 		}
 
@@ -287,6 +330,8 @@ internal class Overlay : IDisposable
 			DrawToolbar();
 		}
 
+		Persist();
+		UpdateVisibility(true);
 		_pageOrigin = ImGui.GetCursorScreenPos();
 		HandleWindowSize();
 

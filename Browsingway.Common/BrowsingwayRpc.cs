@@ -69,6 +69,11 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 		await SendCall(new RpcCall() { NavCommand = new NavCommandMessage() { Guid = id.ToByteArray(), Command = command } });
 	}
 
+	public async Task Visibility(Guid id, bool visible)
+	{
+		await SendCall(new RpcCall() { Visibility = new VisibilityMessage() { Guid = id.ToByteArray(), Visible = visible } });
+	}
+
 	protected override void HandleCall(RpcCall call)
 	{
 		switch (call)

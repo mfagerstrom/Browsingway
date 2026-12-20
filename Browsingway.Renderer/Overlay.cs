@@ -153,6 +153,16 @@ internal class Overlay : IDisposable
 		_browser?.Load(newUrl);
 	}
 
+	/// <summary>Tabs that are not shown stop painting, so they cost almost nothing.</summary>
+	public void SetVisible(bool visible)
+	{
+		if (_browser is null || !_browser.IsBrowserInitialized) { return; }
+
+		var host = _browser.GetBrowserHost();
+		host.WasHidden(!visible);
+		if (visible) { host.Invalidate(PaintElementType.View); }
+	}
+
 	public void NavCommand(NavCommand command)
 	{
 		if (_browser is null || !_browser.IsBrowserInitialized) { return; }

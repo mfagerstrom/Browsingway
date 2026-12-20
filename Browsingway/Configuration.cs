@@ -29,6 +29,11 @@ internal class InlayConfiguration
 	public bool ActOptimizations;
 	public bool Fullscreen;
 	public bool Toolbar = true;
+
+	/// <summary>The addresses of the open tabs, so they come back after a restart. Empty means just the overlay's own address.</summary>
+	public List<string> Tabs = new();
+
+	public int ActiveTab;
 	public bool HideOutOfCombat;
 	public bool HideInPvP;
 	public int HideDelay = 0;

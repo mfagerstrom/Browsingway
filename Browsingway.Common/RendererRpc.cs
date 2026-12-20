@@ -17,6 +17,7 @@ public class RendererRpc(string name) : IpcBase(name)
 	public event Action<MouseButtonMessage>? MouseButton;
 	public event Action<KeyEventMessage>? KeyEvent;
 	public event Action<NavCommandMessage>? NavCommand;
+	public event Action<VisibilityMessage>? Visibility;
 
 	public async Task RendererReady(bool bHasDxSharedTexturesSupport)
 	{
@@ -79,6 +80,9 @@ public class RendererRpc(string name) : IpcBase(name)
 				break;
 			case { NavCommand: not null }:
 				NavCommand?.Invoke(call.NavCommand);
+				break;
+			case { Visibility: not null }:
+				Visibility?.Invoke(call.Visibility);
 				break;
 		}
 	}

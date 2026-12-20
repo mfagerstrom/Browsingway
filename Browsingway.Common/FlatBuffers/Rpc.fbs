@@ -18,6 +18,7 @@ table RpcCall(fs_serializer) {
     MouseButton: MouseButtonMessage;
     KeyEvent: KeyEventMessage;
     NavCommand: NavCommandMessage;
+    Visibility: VisibilityMessage;
     
     // Renderer -> Plugin
     RendererReady: RendererReadyMessage;

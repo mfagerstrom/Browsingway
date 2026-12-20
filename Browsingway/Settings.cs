@@ -204,6 +204,8 @@ internal class Settings : IDisposable
 		SaveSettings();
 	}
 
+	public void RequestSave() => DebouncedSaveSettings();
+
 	private void DebouncedSaveSettings()
 	{
 		_saveDebounceTimer?.Dispose();
