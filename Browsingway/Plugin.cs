@@ -14,6 +14,7 @@ namespace Browsingway;
 public class Plugin : IDalamudPlugin
 {
 	private const string _command = "/bw";
+	private const string _browserCommand = "/browser";
 
 	private readonly DependencyManager _dependencyManager;
 	private readonly Dictionary<Guid, Overlay> _overlays = new();
@@ -63,6 +64,7 @@ public class Plugin : IDalamudPlugin
 		_settings?.Dispose();
 
 		Services.CommandManager.RemoveHandler(_command);
+		Services.CommandManager.RemoveHandler(_browserCommand);
 
 		WndProcHandler.Shutdown();
 		DxHandler.Shutdown();
@@ -176,6 +178,8 @@ public class Plugin : IDalamudPlugin
 		}
 
 		// Hook up the main BW command
+		Services.CommandManager.AddHandler(_browserCommand,
+			new CommandInfo(HandleBrowserCommand) {HelpMessage = "Open or close the browser window. Add an address or a search to open it, e.g. /browser ffxiv gil guide", ShowInHelp = true});
 		Services.CommandManager.AddHandler(_command,
 			new CommandInfo(HandleCommand) {HelpMessage = "Control Browsingway from the chat line! Type '/bw config' or open the settings for more info.", ShowInHelp = true});
 	}
@@ -202,6 +206,33 @@ public class Plugin : IDalamudPlugin
 
 		Overlay overlay = new(_renderProcess, overlayConfig, _pluginDir, _settings.RequestSave, _settings.Config);
 		_overlays.TryAdd(overlayConfig.Guid, overlay);
+	}
+
+	private void HandleBrowserCommand(string command, string args)
+	{
+		if (_settings is null || _renderProcess is null) { return; }
+
+		bool existed = _settings.Config.Inlays.Any(o => o.Name == "Browser" && !o.Disabled);
+		InlayConfiguration browser = _settings.EnsureBrowser();
+		args = args.Trim();
+		if (args.Length == 0)
+		{
+			// Without an address it is a switch: a new browser shows, an existing one hides or shows again.
+			if (existed) { browser.Hidden = !browser.Hidden; }
+			else { browser.Hidden = false; }
+		}
+		else
+		{
+			browser.Hidden = false;
+			if (_overlays.TryGetValue(browser.Guid, out Overlay? overlay))
+			{
+				// A browser made just now starts on its first tab, so use that one.
+				if (existed) { overlay.Open(args); }
+				else { overlay.Navigate(Overlay.ToUrl(args)); }
+			}
+		}
+
+		_settings.SaveNow();
 	}
 
 	private void OnOverlayNavigated(object? sender, InlayConfiguration config)

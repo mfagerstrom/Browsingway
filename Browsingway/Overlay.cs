@@ -213,6 +213,14 @@ internal class Overlay : IDisposable
 		}
 	}
 
+	/// <summary>Opens an address or a search: in the current tab when it is empty, otherwise in a new tab.</summary>
+	public void Open(string text)
+	{
+		string url = ToUrl(text);
+		if (Current.PageUrl is "" or "about:blank") { Navigate(url); }
+		else { AddTab(url, false); }
+	}
+
 	public void SetFindResult(Guid id, int count, int active)
 	{
 		if (FindTab(id) != Current) { return; }
@@ -764,7 +772,7 @@ internal class Overlay : IDisposable
 	}
 
 	/// <summary>Turns what was typed in the address bar into something the browser can load: a full address, a bare domain, or a search.</summary>
-	private static string ToUrl(string text)
+	public static string ToUrl(string text)
 	{
 		text = text.Trim();
 		if (text.Contains("://") || text.StartsWith("about:") || text.StartsWith("file:") || text.StartsWith("data:")) { return text; }

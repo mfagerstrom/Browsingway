@@ -158,6 +158,29 @@ internal class Settings : IDisposable
 		}
 	}
 
+	/// <summary>The overlay that /browser opens. It is made the first time and kept in the settings like any other.</summary>
+	public InlayConfiguration EnsureBrowser()
+	{
+		InlayConfiguration? browser = Config.Inlays.FirstOrDefault(o => o.Name == "Browser");
+		if (browser is null)
+		{
+			browser = new InlayConfiguration { Guid = Guid.NewGuid(), Name = "Browser", Url = "https://duckduckgo.com" };
+			Config.Inlays.Add(browser);
+			OverlayAdded?.Invoke(this, browser);
+			SaveSettings();
+		}
+		else if (browser.Disabled)
+		{
+			browser.Disabled = false;
+			OverlayAdded?.Invoke(this, browser);
+			SaveSettings();
+		}
+
+		return browser;
+	}
+
+	public void SaveNow() => SaveSettings();
+
 	private InlayConfiguration? AddNewOverlay()
 	{
 		InlayConfiguration? overlayConfig = new() { Guid = Guid.NewGuid(), Name = "New overlay", Url = "about:blank" };
