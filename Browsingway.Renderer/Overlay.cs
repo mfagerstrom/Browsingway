@@ -153,45 +153,6 @@ internal class Overlay : IDisposable
 		$"@font-face{{font-family:'{family}';src:local('Symbola');unicode-range:{EmojiRanges}}}"
 		+ $"@font-face{{font-family:'{family}';src:url(data:font/ttf;base64,{BlankFont});unicode-range:{BlankRanges}}}")) + "\n";
 
-	/// <summary>
-	/// Removes emoji from the text of the page. Wine has no font that can draw them, so they would show as boxes (Discord channel names,
-	/// for one). Emoji that a page draws as pictures are not text and are left alone. Space-like characters with no glyph become
-	/// plain spaces, and a few separators that usually come out as boxes become ones every font has.
-	/// </summary>
-	private const string StripEmojiScript = @"(()=>{
-if(window.__bwEmoji)return;window.__bwEmoji=true;
-const emoji=/(?:[0-9#*]\uFE0F?\u20E3)|(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}]|\u20E3|[\u{E0020}-\u{E007F}]|\u200D(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}))*/gu;
-const blank=/[\u3164\u115F\u1160\uFFA0\u2800\u3000\u17B4\u17B5\u180E\u2000-\u200B\u202F\u205F]+/g;
-const seps=/[\uFE31\uFE32\uFF5C]/g;
-const dot=/\u30FB/g;
-const skip=new Set(['SCRIPT','STYLE','TEXTAREA','INPUT','NOSCRIPT']);
-function clean(node){
-  if(node.nodeType!==3)return;
-  const p=node.parentElement;
-  if(!p||skip.has(p.tagName)||p.isContentEditable)return;
-  const v=node.nodeValue;
-  if(v.length===0)return;
-  const n=v.replace(emoji,'').replace(blank,' ').replace(seps,'|').replace(dot,'\u00B7');
-  if(n!==v)node.nodeValue=n;
-}
-function walk(root){
-  if(root.nodeType===3){clean(root);return;}
-  if(root.nodeType!==1&&root.nodeType!==9)return;
-  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
-  let n;while((n=w.nextNode()))clean(n);
-}
-let pending=new Set(),queued=false;
-function flush(){queued=false;const items=[...pending];pending.clear();for(const i of items)walk(i);}
-new MutationObserver(ms=>{
-  for(const m of ms){
-    if(m.type==='characterData')pending.add(m.target);
-    else for(const a of m.addedNodes)pending.add(a);
-  }
-  if(!queued){queued=true;requestAnimationFrame(flush);}
-}).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
-if(document.body)walk(document.body);
-})();";
-
 	public void InjectUserCss(string css)
 	{
 		_customCss = css; // to reapply correctly on load
@@ -206,7 +167,6 @@ if(document.body)walk(document.body);
 		css = css.Replace("${", @"\${");
 
 		// (()=>{...})() self executable function to prevent scope issues
-		_browser.GetMainFrame().ExecuteJavaScriptAsync(StripEmojiScript);
 		_browser.GetMainFrame().ExecuteJavaScriptAsync(
 			"(()=>{const style = document.getElementById('user-css') ?? document.createElement('style');"
 			+ "style.id = 'user-css'; style.textContent =`" + css + " `;document.head.append(style);})()");
