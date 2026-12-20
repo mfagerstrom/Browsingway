@@ -11,6 +11,7 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 	public event Action<RendererReadyMessage>? RendererReady;
 	public event Action<UpdateTextureMessage>? UpdateTexture;
 	public event Action<NavStateMessage>? NavState;
+	public event Action<OpenTabMessage>? OpenTab;
 
 	// calls to the renderer
 	public async Task NewOverlay(NewOverlayMessage msg)
@@ -83,6 +84,9 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 				break;
 			case { NavState: not null }:
 				NavState?.Invoke(call.NavState);
+				break;
+			case { OpenTab: not null }:
+				OpenTab?.Invoke(call.OpenTab);
 				break;
 		}
 	}

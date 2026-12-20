@@ -24,6 +24,9 @@ internal enum VirtualKey
 {
 	Shift = 0x10,
 	Control = 0x11,
+	Tab = 0x09,
+	T = 0x54,
+	W = 0x57,
 	Alt = 0x12,
 	Left = 0x25,
 	Right = 0x27,

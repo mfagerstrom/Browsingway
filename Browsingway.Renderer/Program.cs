@@ -169,6 +169,7 @@ internal static class Program
 			overlay.Initialise();
 			_overlays.Add(guid, overlay);
 
+			overlay.NewWindowRequested += url => _ = _rpc.OpenTab(guid, url);
 			overlay.NavStateChanged += state =>
 			{
 				state.Guid = msg.Guid;

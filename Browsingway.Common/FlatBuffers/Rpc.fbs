@@ -24,4 +24,5 @@ table RpcCall(fs_serializer) {
     UpdateTexture: UpdateTextureMessage;
     SetCursor: SetCursorMessage;
     NavState: NavStateMessage;
+    OpenTab: OpenTabMessage;
 }

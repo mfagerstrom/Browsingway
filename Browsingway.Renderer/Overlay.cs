@@ -25,6 +25,9 @@ internal class Overlay : IDisposable
 	/// <summary>Raised when the address, title, loading state or history changes.</summary>
 	public event Action<NavStateMessage>? NavStateChanged;
 
+	/// <summary>Raised when the page asks for a new window, with the address it wants.</summary>
+	public event Action<string>? NewWindowRequested;
+
 	public Overlay(string id, string url, float zoom, bool muted, int framerate, string customCss,
 		TextureRenderHandler renderHandler)
 	{
@@ -50,17 +53,12 @@ internal class Overlay : IDisposable
 
 	public void Initialise()
 	{
-		var requestContextSettings = new RequestContextSettings
-		{
-			CachePath = Path.Combine(CefHandler.RootCachePath, _id),
-			PersistSessionCookies = true
-		};
-		var rc = new RequestContext(requestContextSettings);
+		var rc = new RequestContext(ContextFor(_id)); // shares storage with the overlay's other tabs, and disposing it leaves them alone
 
 		_browser = new ChromiumWebBrowser(_url, automaticallyCreateBrowser: false, requestContext: rc);
 		_browser.RenderHandler = RenderHandler;
 		_browser.MenuHandler = new CefMenuHandler();
-		_browser.LifeSpanHandler = new PopupHandler();
+		_browser.LifeSpanHandler = new PopupHandler(url => NewWindowRequested?.Invoke(url));
 		Rect size = RenderHandler.GetViewRect();
 
 		// General _browser config
@@ -97,6 +95,27 @@ internal class Overlay : IDisposable
 
 		browserSettings.Dispose();
 		windowInfo.Dispose();
+	}
+
+	// All tabs of one overlay share a request context, so they share logins and cookies.
+	private static readonly Dictionary<string, RequestContext> Contexts = new();
+
+	private static RequestContext ContextFor(string id)
+	{
+		lock (Contexts)
+		{
+			if (!Contexts.TryGetValue(id, out var context))
+			{
+				context = new RequestContext(new RequestContextSettings
+				{
+					CachePath = Path.Combine(CefHandler.RootCachePath, id),
+					PersistSessionCookies = true
+				});
+				Contexts[id] = context;
+			}
+
+			return context;
+		}
 	}
 
 	public void InjectUserCss(string css)

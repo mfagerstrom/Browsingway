@@ -26,3 +26,8 @@ table NavStateMessage (fs_serializer) {
     CanGoForward : bool;
     IsLoading : bool;
 }
+
+table OpenTabMessage (fs_serializer) {
+    Guid : [ubyte] (required);
+    Url : string (required);
+}

@@ -104,8 +104,7 @@ public class Plugin : IDalamudPlugin
 			Services.Framework.RunOnFrameworkThread(() =>
 			{
 				Guid guid = new(msg.Guid.Span);
-				Overlay? overlay = _overlays.Values.FirstOrDefault(overlay => overlay.RenderGuid == guid);
-				overlay?.SetCursor(msg.Cursor);
+				_overlays.Values.FirstOrDefault(o => o.OwnsTab(guid))?.SetCursor(guid, msg.Cursor);
 			});
 		};
 		_renderProcess.Rpc.NavState += msg =>
@@ -113,8 +112,15 @@ public class Plugin : IDalamudPlugin
 			Services.Framework.RunOnFrameworkThread(() =>
 			{
 				Guid guid = new(msg.Guid.Span);
-				if (_overlays.TryGetValue(guid, out Overlay? overlay))
-					overlay.SetNavState(msg.Url, msg.Title, msg.CanGoBack, msg.CanGoForward, msg.IsLoading);
+				_overlays.Values.FirstOrDefault(o => o.OwnsTab(guid))?.SetNavState(guid, msg.Url, msg.Title, msg.CanGoBack, msg.CanGoForward, msg.IsLoading);
+			});
+		};
+		_renderProcess.Rpc.OpenTab += msg =>
+		{
+			Services.Framework.RunOnFrameworkThread(() =>
+			{
+				Guid guid = new(msg.Guid.Span);
+				_overlays.Values.FirstOrDefault(o => o.OwnsTab(guid))?.OpenTab(msg.Url);
 			});
 		};
 		_renderProcess.Rpc.UpdateTexture += msg =>
@@ -122,9 +128,9 @@ public class Plugin : IDalamudPlugin
 			Services.Framework.RunOnFrameworkThread(() =>
 			{
 				Guid guid = new(msg.Guid.Span);
-				if (_overlays.TryGetValue(guid, out Overlay? overlay))
+				if (_overlays.Values.FirstOrDefault(o => o.OwnsTab(guid)) is { } overlay)
 				{
-					overlay.SetTexture((IntPtr)msg.TextureHandle);
+					overlay.SetTexture(guid, (IntPtr)msg.TextureHandle);
 				}
 				else
 				{

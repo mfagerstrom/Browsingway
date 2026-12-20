@@ -8,31 +8,57 @@ using System.Numerics;
 
 namespace Browsingway;
 
+/// <summary>One page of an overlay. Each tab is its own browser in the renderer, with its own texture.</summary>
+internal class Tab(Guid guid, string url)
+{
+	public readonly Guid Guid = guid;
+
+	/// <summary>Where the tab starts, used when its browser is created.</summary>
+	public string Url = url;
+
+	public Vector2 Size;
+	public bool Resizing;
+	public bool HasRenderError;
+	public SharedTextureHandler? Texture;
+	public Exception? RenderException;
+	public bool CaptureCursor;
+	public ImGuiMouseCursor Cursor;
+
+	// as last reported by the renderer
+	public string PageUrl = "";
+	public string Title = "";
+	public bool CanGoBack;
+	public bool CanGoForward;
+	public bool IsLoading;
+
+	public string Label
+	{
+		get
+		{
+			string text = Title.Length > 0 ? Title
+				: Uri.TryCreate(PageUrl, UriKind.Absolute, out var uri) && uri.Host.Length > 0 ? uri.Host
+				: "New tab";
+			return text.Length > 24 ? text[..23] + "…" : text;
+		}
+	}
+}
+
 internal class Overlay : IDisposable
 {
 	private readonly InlayConfiguration _overlayConfig;
 
 	private readonly RenderProcess _renderProcess;
-	private bool _captureCursor;
-	private ImGuiMouseCursor _cursor;
-
 	private bool _mouseInWindow;
 
-	private bool _resizing;
-	private Vector2 _size;
-	private bool _hasRenderError = false;
-	private SharedTextureHandler? _textureHandler;
-	private Exception? _textureRenderException;
 	private bool _windowFocused;
 	private long _timeLastInCombat;
 	private ISharedImmediateTexture? _texErrorIcon;
 
-	// browser state, as last reported by the renderer
-	private string _pageUrl = "";
-	private string _pageTitle = "";
-	private bool _canGoBack;
-	private bool _canGoForward;
-	private bool _isLoading;
+	private readonly List<Tab> _tabs = [];
+	private int _active;
+	private Tab? _selectRequest;
+
+	private Tab Current => _tabs[Math.Clamp(_active, 0, _tabs.Count - 1)];
 
 	// toolbar
 	private string _address = "";
@@ -46,34 +72,70 @@ internal class Overlay : IDisposable
 		// TODO: handle that the correct way
 		_renderProcess.Crashed += (_, _) =>
 		{
-			_size = Vector2.Zero;
-			_hasRenderError = true;
+			foreach (Tab tab in _tabs)
+			{
+				tab.Size = Vector2.Zero;
+				tab.HasRenderError = true;
+			}
 		};
 
 		_overlayConfig = overlayConfig;
+		_tabs.Add(new Tab(overlayConfig.Guid, overlayConfig.Url));
 		_texErrorIcon = Services.TextureProvider.GetFromFile(Path.Combine(pluginDir, "dead.png"));
 	}
 
-	public Guid RenderGuid => _overlayConfig.Guid;
+	public bool OwnsTab(Guid tab) => _tabs.Any(t => t.Guid == tab);
+
+	private Tab? FindTab(Guid tab) => _tabs.FirstOrDefault(t => t.Guid == tab);
 
 	public void Dispose()
 	{
-		_textureHandler?.Dispose();
-		_ = _renderProcess.Rpc?.RemoveOverlay(RenderGuid);
+		foreach (Tab tab in _tabs)
+		{
+			tab.Texture?.Dispose();
+			_ = _renderProcess.Rpc?.RemoveOverlay(tab.Guid);
+		}
 	}
 
 	public void Navigate(string newUrl)
 	{
-		_ = _renderProcess.Rpc?.Navigate(RenderGuid, newUrl);
+		Current.Url = newUrl;
+		_ = _renderProcess.Rpc?.Navigate(Current.Guid, newUrl);
 	}
 
-	public void SetNavState(string url, string title, bool canGoBack, bool canGoForward, bool isLoading)
+	public void SetNavState(Guid id, string url, string title, bool canGoBack, bool canGoForward, bool isLoading)
 	{
-		_pageUrl = url;
-		_pageTitle = title;
-		_canGoBack = canGoBack;
-		_canGoForward = canGoForward;
-		_isLoading = isLoading;
+		if (FindTab(id) is not { } tab) { return; }
+
+		tab.PageUrl = url;
+		tab.Title = title;
+		tab.CanGoBack = canGoBack;
+		tab.CanGoForward = canGoForward;
+		tab.IsLoading = isLoading;
+	}
+
+	/// <summary>A page asked for a new window: it opens as a tab next to the others.</summary>
+	public void OpenTab(string url) => AddTab(url, false);
+
+	private void AddTab(string url, bool focusAddress)
+	{
+		var tab = new Tab(Guid.NewGuid(), url);
+		_tabs.Add(tab);
+		_selectRequest = tab;
+		_focusAddress = focusAddress;
+	}
+
+	private void CloseTab(Tab tab)
+	{
+		if (_tabs.Count <= 1) { return; }
+
+		int index = _tabs.IndexOf(tab);
+		bool wasActive = Current == tab;
+		_tabs.Remove(tab);
+		tab.Texture?.Dispose();
+		_ = _renderProcess.Rpc?.RemoveOverlay(tab.Guid);
+		_active = wasActive ? Math.Clamp(index - 1, 0, _tabs.Count - 1) : _tabs.IndexOf(Current);
+		_selectRequest = Current;
 	}
 
 	/// <summary>F5 and Ctrl+R reload, Alt+Left and Alt+Right go back and forward, Ctrl+L jumps to the address bar.</summary>
@@ -84,6 +146,26 @@ internal class Overlay : IDisposable
 		if (key == VirtualKey.F5 || (ctrl && (int)key == 0x52))
 		{
 			Command(NativeMethods.IsKeyDown(VirtualKey.Shift) || ctrl ? NavCommand.HardReload : NavCommand.Reload);
+			return true;
+		}
+
+		if (ctrl && key == VirtualKey.T)
+		{
+			AddTab("about:blank", true);
+			_windowFocused = false;
+			return true;
+		}
+
+		if (ctrl && key == VirtualKey.W)
+		{
+			CloseTab(Current);
+			return true;
+		}
+
+		if (ctrl && key == VirtualKey.Tab && _tabs.Count > 1)
+		{
+			int step = NativeMethods.IsKeyDown(VirtualKey.Shift) ? -1 : 1;
+			_selectRequest = _tabs[(_active + step + _tabs.Count) % _tabs.Count];
 			return true;
 		}
 
@@ -103,33 +185,35 @@ internal class Overlay : IDisposable
 
 	private void Command(NavCommand command)
 	{
-		_ = _renderProcess.Rpc?.NavCommand(RenderGuid, command);
+		_ = _renderProcess.Rpc?.NavCommand(Current.Guid, command);
 	}
 
 	public void InjectUserCss(string css)
 	{
-		_ = _renderProcess.Rpc?.InjectUserCss(RenderGuid, css);
+		foreach (Tab tab in _tabs) { _ = _renderProcess.Rpc?.InjectUserCss(tab.Guid, css); }
 	}
 
 	public void Zoom(float zoom)
 	{
-		_ = _renderProcess.Rpc?.Zoom(RenderGuid, zoom);
+		foreach (Tab tab in _tabs) { _ = _renderProcess.Rpc?.Zoom(tab.Guid, zoom); }
 	}
 
 	public void Mute(bool mute)
 	{
-		_ = _renderProcess.Rpc?.Mute(RenderGuid, mute);
+		foreach (Tab tab in _tabs) { _ = _renderProcess.Rpc?.Mute(tab.Guid, mute); }
 	}
 
 	public void Debug()
 	{
-		_ = _renderProcess.Rpc?.Debug(RenderGuid);
+		_ = _renderProcess.Rpc?.Debug(Current.Guid);
 	}
 
-	public void SetCursor(Cursor cursor)
+	public void SetCursor(Guid id, Cursor cursor)
 	{
-		_captureCursor = cursor != Cursor.BrowsingwayNoCapture;
-		_cursor = DecodeCursor(cursor);
+		if (FindTab(id) is not { } tab) { return; }
+
+		tab.CaptureCursor = cursor != Cursor.BrowsingwayNoCapture;
+		tab.Cursor = DecodeCursor(cursor);
 	}
 
 	public (bool, long) WndProcMessage(WindowsMessage msg, ulong wParam, long lParam)
@@ -160,7 +244,7 @@ internal class Overlay : IDisposable
 
 		if (eventType == KeyEventType.KeyDown && ShowToolbar && HandleShortcut((VirtualKey)wParam)) { return (true, 0); }
 
-		_ = _renderProcess.Rpc?.KeyEvent(RenderGuid, (int)msg, (int)wParam, (int)lParam);
+		_ = _renderProcess.Rpc?.KeyEvent(Current.Guid, (int)msg, (int)wParam, (int)lParam);
 
 		// We've handled the input, signal. For these message types, `0` signals a capture.
 		return (true, 0);
@@ -191,24 +275,28 @@ internal class Overlay : IDisposable
 				ImGui.SetWindowPos(fsPos, ImGuiCond.Always);
 			}
 
-			if (_size.X != fsSize.X || _size.Y != fsSize.Y)
+			if (Current.Size.X != fsSize.X || Current.Size.Y != fsSize.Y)
 			{
 				ImGui.SetWindowSize(fsSize, ImGuiCond.Always);
 			}
 		}
 
-		if (ShowToolbar) { DrawToolbar(); }
+		if (ShowToolbar)
+		{
+			DrawTabs();
+			DrawToolbar();
+		}
 
 		_pageOrigin = ImGui.GetCursorScreenPos();
 		HandleWindowSize();
 
 		// TODO: Browsingway.Renderer can take some time to spin up properly, should add a loading state.
-		if (_textureHandler != null && !_hasRenderError)
+		if (Current.Texture != null && !Current.HasRenderError)
 		{
 			HandleMouseEvent();
 
 			ImGui.PushStyleVar(ImGuiStyleVar.Alpha, _overlayConfig.Opacity / 100f);
-			_textureHandler.Render();
+			Current.Texture.Render();
 			ImGui.PopStyleVar();
 		}
 		else
@@ -216,16 +304,16 @@ internal class Overlay : IDisposable
 			if (_texErrorIcon is not null)
 			{
 				float lineHeight = ImGui.GetTextLineHeight();
-				float size = float.Min(_size.X - lineHeight * 3, _size.Y - lineHeight * 3);
+				float size = float.Min(Current.Size.X - lineHeight * 3, Current.Size.Y - lineHeight * 3);
 				ImGui.NewLine();
 				ImGuiHelpers.CenterCursorFor(size);
 				ImGui.Image(_texErrorIcon.GetWrapOrEmpty().Handle, new Vector2(size, size));
 
 				ImGui.PushStyleColor(ImGuiCol.Text, 0xFF0000FF);
-				if (_textureRenderException is not null)
+				if (Current.RenderException is not null)
 				{
 					ImGuiHelpers.CenteredText("An error occured while building the browser overlay texture:");
-					ImGuiHelpers.CenteredText(_textureRenderException.ToString());
+					ImGuiHelpers.CenteredText(Current.RenderException.ToString());
 				}
 				else
 				{
@@ -256,15 +344,15 @@ internal class Overlay : IDisposable
 		ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(1f, 1f, 1f, 0.12f));
 		ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(1f, 1f, 1f, 0.2f));
 
-		if (NavButton("back", FontAwesomeIcon.ArrowLeft, _canGoBack, button)) { Command(NavCommand.Back); }
+		if (NavButton("back", FontAwesomeIcon.ArrowLeft, Current.CanGoBack, button)) { Command(NavCommand.Back); }
 
 		ImGui.SameLine(0, gap / 2);
-		if (NavButton("forward", FontAwesomeIcon.ArrowRight, _canGoForward, button)) { Command(NavCommand.Forward); }
+		if (NavButton("forward", FontAwesomeIcon.ArrowRight, Current.CanGoForward, button)) { Command(NavCommand.Forward); }
 
 		ImGui.SameLine(0, gap / 2);
-		if (NavButton("reload", _isLoading ? FontAwesomeIcon.Times : FontAwesomeIcon.Redo, true, button))
+		if (NavButton("reload", Current.IsLoading ? FontAwesomeIcon.Times : FontAwesomeIcon.Redo, true, button))
 		{
-			Command(_isLoading ? NavCommand.Stop : (ImGui.GetIO().KeyShift ? NavCommand.HardReload : NavCommand.Reload));
+			Command(Current.IsLoading ? NavCommand.Stop : (ImGui.GetIO().KeyShift ? NavCommand.HardReload : NavCommand.Reload));
 		}
 
 		ImGui.PopStyleColor(3);
@@ -272,7 +360,7 @@ internal class Overlay : IDisposable
 		// The address bar fills the rest of the row. While it is not being edited it shows the page's real address.
 		ImGui.SameLine(0, gap);
 		ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
-		if (!_addressActive) { _address = _pageUrl == "about:blank" ? "" : _pageUrl; }
+		if (!_addressActive) { _address = Current.PageUrl == "about:blank" ? "" : Current.PageUrl; }
 
 		if (_focusAddress)
 		{
@@ -294,14 +382,14 @@ internal class Overlay : IDisposable
 		_addressActive = active;
 		if (submitted && _address.Trim().Length > 0) { Navigate(ToUrl(_address)); }
 
-		if (ImGui.IsItemHovered() && _pageTitle.Length > 0 && !active) { ImGui.SetTooltip(_pageTitle); }
+		if (ImGui.IsItemHovered() && Current.Title.Length > 0 && !active) { ImGui.SetTooltip(Current.Title); }
 
 		ImGui.PopStyleVar();
 
 		// Thin progress line under the toolbar while a page is loading.
 		float lineY = top + button + ImGui.GetStyle().ItemSpacing.Y / 2 + 1;
 		float x0 = ImGui.GetWindowPos().X + ImGui.GetStyle().WindowPadding.X;
-		if (_isLoading)
+		if (Current.IsLoading)
 		{
 			float t = (float)(ImGui.GetTime() % 1.2) / 1.2f;
 			float len = width * 0.3f;
@@ -315,6 +403,51 @@ internal class Overlay : IDisposable
 		}
 
 		ImGui.Dummy(new Vector2(0, 2));
+	}
+
+	private void DrawTabs()
+	{
+		ImGui.PushStyleVar(ImGuiStyleVar.TabRounding, 7f);
+		ImGui.PushStyleColor(ImGuiCol.Tab, new Vector4(1f, 1f, 1f, 0.05f));
+		ImGui.PushStyleColor(ImGuiCol.TabHovered, new Vector4(0.35f, 0.62f, 1f, 0.55f));
+		ImGui.PushStyleColor(ImGuiCol.TabActive, new Vector4(0.35f, 0.62f, 1f, 0.4f));
+		Tab? closing = null;
+		if (ImGui.BeginTabBar($"tabs##{_overlayConfig.Guid}", ImGuiTabBarFlags.AutoSelectNewTabs | ImGuiTabBarFlags.FittingPolicyScroll))
+		{
+			if (ImGui.TabItemButton("+##newtab", ImGuiTabItemFlags.Trailing | ImGuiTabItemFlags.NoTooltip))
+			{
+				AddTab("about:blank", true);
+				_windowFocused = false;
+			}
+
+			for (int i = 0; i < _tabs.Count; i++)
+			{
+				Tab tab = _tabs[i];
+				ImGuiTabItemFlags flags = ImGuiTabItemFlags.NoPushId;
+				if (_selectRequest == tab)
+				{
+					flags |= ImGuiTabItemFlags.SetSelected;
+					_selectRequest = null;
+				}
+
+				bool open = true;
+				string label = $"{tab.Label}###{tab.Guid}";
+				bool shown = _tabs.Count > 1 ? ImGui.BeginTabItem(label, ref open, flags) : ImGui.BeginTabItem(label, flags);
+				if (shown)
+				{
+					_active = i;
+					ImGui.EndTabItem();
+				}
+
+				if (ImGui.IsItemClicked(ImGuiMouseButton.Middle) || !open) { closing = tab; }
+			}
+
+			ImGui.EndTabBar();
+		}
+
+		ImGui.PopStyleColor(3);
+		ImGui.PopStyleVar();
+		if (closing is not null) { CloseTab(closing); }
 	}
 
 	private static bool NavButton(string id, FontAwesomeIcon icon, bool enabled, float size)
@@ -358,7 +491,7 @@ internal class Overlay : IDisposable
 			         | ImGuiWindowFlags.NoBackground;
 		}
 
-		if (_overlayConfig.ClickThrough || (!_captureCursor && locked))
+		if (_overlayConfig.ClickThrough || (!Current.CaptureCursor && locked))
 		{
 			flags |= ImGuiWindowFlags.NoMouseInputs | ImGuiWindowFlags.NoNav;
 		}
@@ -370,17 +503,19 @@ internal class Overlay : IDisposable
 		return flags;
 	}
 
-	public void SetTexture(IntPtr handle)
+	public void SetTexture(Guid id, IntPtr handle)
 	{
-		_resizing = false;
-		_hasRenderError = false;
+		if (FindTab(id) is not { } tab) { return; }
 
-		SharedTextureHandler? oldTextureHandler = _textureHandler;
+		tab.Resizing = false;
+		tab.HasRenderError = false;
+
+		SharedTextureHandler? oldTextureHandler = tab.Texture;
 		try
 		{
-			_textureHandler = new SharedTextureHandler(handle);
+			tab.Texture = new SharedTextureHandler(handle);
 		}
-		catch (Exception e) { _textureRenderException = e; }
+		catch (Exception e) { tab.RenderException = e; }
 
 		if (oldTextureHandler != null) { oldTextureHandler.Dispose(); }
 	}
@@ -400,8 +535,8 @@ internal class Overlay : IDisposable
 		// so a slightly more naive hover check, just to maintain a bit of flood prevention.
 		// TODO: Need to test how this will handle overlaps... fully transparent _shouldn't_ be accepting
 		//       clicks so shouuulllddd beee fineee???
-		bool hovered = (!_captureCursor || ImGui.IsWindowHovered())
-		               && ImGui.IsMouseHoveringRect(_pageOrigin, _pageOrigin + _size);
+		bool hovered = (!Current.CaptureCursor || ImGui.IsWindowHovered())
+		               && ImGui.IsMouseHoveringRect(_pageOrigin, _pageOrigin + Current.Size);
 
 		// manage focus
 		MouseButton down = EncodeMouseButtons(io.MouseClicked);
@@ -420,7 +555,7 @@ internal class Overlay : IDisposable
 			if (_mouseInWindow)
 			{
 				_mouseInWindow = false;
-				_ = _renderProcess.Rpc?.MouseButton(new MouseButtonMessage() {Guid = RenderGuid.ToByteArray(), X = (int)mousePos.X, Y = (int)mousePos.Y, Leaving = true});
+				_ = _renderProcess.Rpc?.MouseButton(new MouseButtonMessage() {Guid = Current.Guid.ToByteArray(), X = (int)mousePos.X, Y = (int)mousePos.Y, Leaving = true});
 			}
 
 			return;
@@ -428,7 +563,7 @@ internal class Overlay : IDisposable
 
 		_mouseInWindow = true;
 
-		ImGui.SetMouseCursor(_cursor);
+		ImGui.SetMouseCursor(Current.Cursor);
 
 		// The side buttons of a mouse go back and forward, like in any browser.
 		if (ShowToolbar)
@@ -454,7 +589,7 @@ internal class Overlay : IDisposable
 		// TODO: Either this or the entire handler function should be asynchronous so we're not blocking the entire draw thread
 		_ = _renderProcess.Rpc?.MouseButton(new MouseButtonMessage()
 		{
-			Guid = RenderGuid.ToByteArray(),
+			Guid = Current.Guid.ToByteArray(),
 			X = mousePos.X,
 			Y = mousePos.Y,
 			Down = down,
@@ -469,15 +604,15 @@ internal class Overlay : IDisposable
 	private void HandleWindowSize()
 	{
 		Vector2 currentSize = ImGui.GetContentRegionAvail();
-		if (currentSize == _size || _resizing) { return; }
+		if (currentSize == Current.Size || Current.Resizing) { return; }
 
-		if (_size == Vector2.Zero)
+		if (Current.Size == Vector2.Zero)
 		{
 			_ = _renderProcess.Rpc?.NewOverlay(new NewOverlayMessage()
 			{
-				Guid = RenderGuid.ToByteArray(),
+				Guid = Current.Guid.ToByteArray(),
 				Id = _overlayConfig.Name,
-				Url = _overlayConfig.Url,
+				Url = Current.Url,
 				Width = (int)currentSize.X,
 				Height = (int)currentSize.Y,
 				Zoom = _overlayConfig.Zoom,
@@ -488,11 +623,11 @@ internal class Overlay : IDisposable
 		}
 		else
 		{
-			_ = _renderProcess.Rpc?.ResizeOverlay(RenderGuid, (int)currentSize.X, (int)currentSize.Y);
+			_ = _renderProcess.Rpc?.ResizeOverlay(Current.Guid, (int)currentSize.X, (int)currentSize.Y);
 		}
 
-		_resizing = true;
-		_size = currentSize;
+		Current.Resizing = true;
+		Current.Size = currentSize;
 	}
 
 	#region serde
