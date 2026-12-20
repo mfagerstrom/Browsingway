@@ -13,6 +13,7 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 	public event Action<NavStateMessage>? NavState;
 	public event Action<OpenTabMessage>? OpenTab;
 	public event Action<FindResultMessage>? FindResult;
+	public event Action<DownloadMessage>? Download;
 
 	// calls to the renderer
 	public async Task NewOverlay(NewOverlayMessage msg)
@@ -101,6 +102,9 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 				break;
 			case { FindResult: not null }:
 				FindResult?.Invoke(call.FindResult);
+				break;
+			case { Download: not null }:
+				Download?.Invoke(call.Download);
 				break;
 		}
 	}

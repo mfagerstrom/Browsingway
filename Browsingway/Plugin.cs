@@ -115,6 +115,19 @@ public class Plugin : IDalamudPlugin
 				_overlays.Values.FirstOrDefault(o => o.OwnsTab(guid))?.SetNavState(guid, msg.Url, msg.Title, msg.CanGoBack, msg.CanGoForward, msg.IsLoading);
 			});
 		};
+		_renderProcess.Rpc.Download += msg =>
+		{
+			Services.Framework.RunOnFrameworkThread(() =>
+			{
+				string text = msg.State switch
+				{
+					0 => $"Downloading {msg.FileName}...",
+					1 => $"Downloaded {msg.FileName} to {msg.Path}",
+					_ => $"Download of {msg.FileName} failed."
+				};
+				Services.Chat.Print($"[Browsingway] {text}");
+			});
+		};
 		_renderProcess.Rpc.FindResult += msg =>
 		{
 			Services.Framework.RunOnFrameworkThread(() =>

@@ -28,4 +28,5 @@ table RpcCall(fs_serializer) {
     NavState: NavStateMessage;
     OpenTab: OpenTabMessage;
     FindResult: FindResultMessage;
+    Download: DownloadMessage;
 }

@@ -50,6 +50,11 @@ public class RendererRpc(string name) : IpcBase(name)
 		await SendCall(new RpcCall() { FindResult = new FindResultMessage() { Guid = id.ToByteArray(), Count = count, Active = active } });
 	}
 
+	public async Task Download(Guid id, string fileName, string path, int state)
+	{
+		await SendCall(new RpcCall() { Download = new DownloadMessage() { Guid = id.ToByteArray(), FileName = fileName, Path = path, State = state } });
+	}
+
 	protected override void HandleCall(RpcCall call)
 	{
 		switch (call)

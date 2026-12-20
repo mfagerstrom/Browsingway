@@ -197,6 +197,7 @@ internal static class Program
 			overlay.Initialise();
 			_overlays.Add(guid, overlay);
 
+			overlay.DownloadChanged += (name, path, state) => _ = _rpc.Download(guid, name, path, state);
 			overlay.FindResult += (count, active) => _ = _rpc.FindResult(guid, count, active);
 			overlay.NewWindowRequested += url => _ = _rpc.OpenTab(guid, url);
 			overlay.NavStateChanged += state =>

@@ -37,3 +37,11 @@ table FindResultMessage (fs_serializer) {
     Count : int;
     Active : int;
 }
+
+table DownloadMessage (fs_serializer) {
+    Guid : [ubyte] (required);
+    FileName : string (required);
+    Path : string (required);
+    // 0 started, 1 finished, 2 failed
+    State : int;
+}

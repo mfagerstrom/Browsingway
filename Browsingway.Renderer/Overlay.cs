@@ -31,6 +31,9 @@ internal class Overlay : IDisposable
 	/// <summary>Raised with the number of matches and the selected one while finding text on the page.</summary>
 	public event Action<int, int>? FindResult;
 
+	/// <summary>Raised with the file name, its full path and 0 when a download starts, 1 when it finishes or 2 when it fails.</summary>
+	public event Action<string, string, int>? DownloadChanged;
+
 	public Overlay(string id, string url, float zoom, bool muted, int framerate, string customCss,
 		TextureRenderHandler renderHandler)
 	{
@@ -61,6 +64,7 @@ internal class Overlay : IDisposable
 		_browser = new ChromiumWebBrowser(_url, automaticallyCreateBrowser: false, requestContext: rc);
 		_browser.RenderHandler = RenderHandler;
 		_browser.MenuHandler = new CefMenuHandler();
+		_browser.DownloadHandler = new DownloadHandler((name, path, state) => DownloadChanged?.Invoke(name, path, state));
 		_browser.FindHandler = new FindResultHandler((count, active) => FindResult?.Invoke(count, active));
 		_browser.LifeSpanHandler = new PopupHandler(url => NewWindowRequested?.Invoke(url));
 		Rect size = RenderHandler.GetViewRect();
