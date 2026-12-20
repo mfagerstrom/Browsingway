@@ -23,11 +23,21 @@ internal enum WindowsMessage
 internal enum VirtualKey
 {
 	Shift = 0x10,
-	Control = 0x11
+	Control = 0x11,
+	Alt = 0x12,
+	Left = 0x25,
+	Right = 0x27,
+	L = 0x4C,
+	F5 = 0x74
 }
 
 internal class NativeMethods
 {
+	public static bool IsKeyDown(VirtualKey key)
+	{
+		return (GetKeyState((int)key) & 0x8000) != 0;
+	}
+
 	public static bool IsKeyActive(VirtualKey key)
 	{
 		return (GetKeyState((int)key) & 1) == 1;

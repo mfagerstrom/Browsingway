@@ -37,6 +37,7 @@ internal class Overlay : IDisposable
 	// toolbar
 	private string _address = "";
 	private volatile bool _addressActive;
+	private volatile bool _focusAddress;
 	private Vector2 _pageOrigin;
 
 	public Overlay(RenderProcess renderProcess, InlayConfiguration overlayConfig, string pluginDir)
@@ -73,6 +74,31 @@ internal class Overlay : IDisposable
 		_canGoBack = canGoBack;
 		_canGoForward = canGoForward;
 		_isLoading = isLoading;
+	}
+
+	/// <summary>F5 and Ctrl+R reload, Alt+Left and Alt+Right go back and forward, Ctrl+L jumps to the address bar.</summary>
+	private bool HandleShortcut(VirtualKey key)
+	{
+		bool ctrl = NativeMethods.IsKeyDown(VirtualKey.Control);
+		bool alt = NativeMethods.IsKeyDown(VirtualKey.Alt);
+		if (key == VirtualKey.F5 || (ctrl && (int)key == 0x52))
+		{
+			Command(NativeMethods.IsKeyDown(VirtualKey.Shift) || ctrl ? NavCommand.HardReload : NavCommand.Reload);
+			return true;
+		}
+
+		if (alt && key == VirtualKey.Left) { Command(NavCommand.Back); return true; }
+
+		if (alt && key == VirtualKey.Right) { Command(NavCommand.Forward); return true; }
+
+		if (ctrl && key == VirtualKey.L)
+		{
+			_focusAddress = true;
+			_windowFocused = false;
+			return true;
+		}
+
+		return false;
 	}
 
 	private void Command(NavCommand command)
@@ -131,6 +157,8 @@ internal class Overlay : IDisposable
 
 		// If the event isn't something we're tracking, bail early with no capture
 		if (eventType == null) { return (false, 0); }
+
+		if (eventType == KeyEventType.KeyDown && ShowToolbar && HandleShortcut((VirtualKey)wParam)) { return (true, 0); }
 
 		_ = _renderProcess.Rpc?.KeyEvent(RenderGuid, (int)msg, (int)wParam, (int)lParam);
 
@@ -245,6 +273,12 @@ internal class Overlay : IDisposable
 		ImGui.SameLine(0, gap);
 		ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
 		if (!_addressActive) { _address = _pageUrl == "about:blank" ? "" : _pageUrl; }
+
+		if (_focusAddress)
+		{
+			_focusAddress = false;
+			ImGui.SetKeyboardFocusHere();
+		}
 
 		ImGui.PushStyleColor(ImGuiCol.FrameBg, new Vector4(0f, 0f, 0f, 0.35f));
 		ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, button / 2);
@@ -395,6 +429,14 @@ internal class Overlay : IDisposable
 		_mouseInWindow = true;
 
 		ImGui.SetMouseCursor(_cursor);
+
+		// The side buttons of a mouse go back and forward, like in any browser.
+		if (ShowToolbar)
+		{
+			if (down.HasFlag(MouseButton.Fourth)) { Command(NavCommand.Back); }
+
+			if (down.HasFlag(MouseButton.Fifth)) { Command(NavCommand.Forward); }
+		}
 
 		// If the event boils down to no change, bail before sending
 		if (io.MouseDelta == Vector2.Zero && down == MouseButton.None && double_ == MouseButton.None && up == MouseButton.None && wheelX == 0 && wheelY == 0)
