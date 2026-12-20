@@ -81,6 +81,11 @@ table FindMessage (fs_serializer) {
     Stop : bool;
 }
 
+table FocusMessage (fs_serializer) {
+    Guid : [ubyte] (required);
+    Focused : bool;
+}
+
 table KeyEventMessage (fs_serializer) {
     Guid : [ubyte] (required);
     Msg : int;

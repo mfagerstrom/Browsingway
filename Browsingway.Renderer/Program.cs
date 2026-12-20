@@ -86,6 +86,7 @@ internal static class Program
 		_rpc.NavCommand += RpcOnNavCommand;
 		_rpc.Visibility += RpcOnVisibility;
 		_rpc.Find += RpcOnFind;
+		_rpc.Focus += RpcOnFocus;
 		_rpc.MouseButton += RpcOnMouseButton;
 		_rpc.NewOverlay += RpcOnNewOverlay;
 		_rpc.RemoveOverlay += RpcOnRemoveOverlay;
@@ -103,6 +104,19 @@ internal static class Program
 			var guid = new Guid(msg.Guid.Span);
 			if (_overlays.TryGetValue(guid, out var overlay))
 				overlay.InjectUserCss(msg.Css);
+		}
+	}
+
+	private static void RpcOnFocus(FocusMessage msg)
+	{
+		lock (_lockIpc)
+		{
+			if (_isShuttingDown)
+				return;
+
+			var guid = new Guid(msg.Guid.Span);
+			if (_overlays.TryGetValue(guid, out var overlay))
+				overlay.SetFocus(msg.Focused);
 		}
 	}
 

@@ -20,6 +20,7 @@ table RpcCall(fs_serializer) {
     NavCommand: NavCommandMessage;
     Visibility: VisibilityMessage;
     Find: FindMessage;
+    Focus: FocusMessage;
     
     // Renderer -> Plugin
     RendererReady: RendererReadyMessage;

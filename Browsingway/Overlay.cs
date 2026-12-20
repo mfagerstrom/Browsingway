@@ -30,6 +30,9 @@ internal class Tab(Guid guid, string url)
 
 	/// <summary>Whether the renderer was last told this tab is on screen.</summary>
 	public bool SentVisible = true;
+
+	/// <summary>Whether the renderer was last told this tab has focus.</summary>
+	public bool SentFocus;
 	public bool CanGoBack;
 	public bool CanGoForward;
 	public bool IsLoading;
@@ -206,10 +209,19 @@ internal class Overlay : IDisposable
 		foreach (Tab tab in _tabs)
 		{
 			bool visible = overlayShown && tab == Current;
-			if (tab.SentVisible == visible) { continue; }
+			if (tab.SentVisible != visible)
+			{
+				tab.SentVisible = visible;
+				_ = _renderProcess.Rpc?.Visibility(tab.Guid, visible);
+			}
 
-			tab.SentVisible = visible;
-			_ = _renderProcess.Rpc?.Visibility(tab.Guid, visible);
+			// The page has focus while the pointer is over it or after it was clicked, so sites see it as the active window.
+			bool focused = visible && (_mouseInWindow || _windowFocused) && !_addressActive && !_findActive;
+			if (tab.SentFocus != focused && tab.Size != Vector2.Zero)
+			{
+				tab.SentFocus = focused;
+				_ = _renderProcess.Rpc?.Focus(tab.Guid, focused);
+			}
 		}
 	}
 

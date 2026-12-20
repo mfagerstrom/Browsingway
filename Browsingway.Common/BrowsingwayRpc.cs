@@ -93,6 +93,11 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 		await SendCall(new RpcCall() { Find = new FindMessage() { Guid = id.ToByteArray(), Text = text, Forward = forward, FindNext = findNext, Stop = stop } });
 	}
 
+	public async Task Focus(Guid id, bool focused)
+	{
+		await SendCall(new RpcCall() { Focus = new FocusMessage() { Guid = id.ToByteArray(), Focused = focused } });
+	}
+
 	protected override void HandleCall(RpcCall call)
 	{
 		switch (call)

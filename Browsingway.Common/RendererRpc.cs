@@ -19,6 +19,7 @@ public class RendererRpc(string name) : IpcBase(name)
 	public event Action<NavCommandMessage>? NavCommand;
 	public event Action<VisibilityMessage>? Visibility;
 	public event Action<FindMessage>? Find;
+	public event Action<FocusMessage>? Focus;
 
 	public async Task RendererReady(bool bHasDxSharedTexturesSupport)
 	{
@@ -97,6 +98,9 @@ public class RendererRpc(string name) : IpcBase(name)
 				break;
 			case { Find: not null }:
 				Find?.Invoke(call.Find);
+				break;
+			case { Focus: not null }:
+				Focus?.Invoke(call.Focus);
 				break;
 		}
 	}

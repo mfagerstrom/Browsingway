@@ -171,6 +171,14 @@ internal class Overlay : IDisposable
 		if (visible) { host.Invalidate(PaintElementType.View); }
 	}
 
+	/// <summary>Pages such as Discord only count messages as read while the browser believes it has focus.</summary>
+	public void SetFocus(bool focused)
+	{
+		if (_browser is null || !_browser.IsBrowserInitialized) { return; }
+
+		_browser.GetBrowserHost().SetFocus(focused);
+	}
+
 	public void Find(string text, bool forward, bool findNext, bool stop)
 	{
 		if (_browser is null || !_browser.IsBrowserInitialized) { return; }
