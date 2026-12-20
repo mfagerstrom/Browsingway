@@ -41,8 +41,7 @@ internal class Tab(Guid guid, string url)
 	{
 		get
 		{
-			string title = TextCleaner.ForGameFont(Title);
-			string text = title.Length > 0 ? title
+			string text = Title.Length > 0 ? Title
 				: Uri.TryCreate(PageUrl, UriKind.Absolute, out var uri) && uri.Host.Length > 0 ? uri.Host
 				: "New tab";
 			return text.Length > 24 ? text[..23] + "…" : text;
@@ -551,7 +550,7 @@ internal class Overlay : IDisposable
 		_addressActive = active;
 		if (submitted && _address.Trim().Length > 0) { Navigate(ToUrl(_address)); }
 
-		if (ImGui.IsItemHovered() && TextCleaner.ForGameFont(Current.Title) is { Length: > 0 } pageTitle && !active) { ImGui.SetTooltip(pageTitle); }
+		if (ImGui.IsItemHovered() && Current.Title.Length > 0 && !active) { ImGui.SetTooltip(Current.Title); }
 
 		Vector2 inputMin = ImGui.GetItemRectMin();
 		Vector2 inputMax = ImGui.GetItemRectMax();
@@ -708,7 +707,7 @@ internal class Overlay : IDisposable
 			.Distinct();
 		foreach (string name in folders)
 		{
-			if (!ImGui.BeginMenu($"{TextCleaner.ForGameFont(name)}###{prefix}{name}")) { continue; }
+			if (!ImGui.BeginMenu($"{name}###{prefix}{name}")) { continue; }
 
 			DrawBookmarkFolder(prefix + name, ref removing);
 			ImGui.EndMenu();
@@ -720,10 +719,7 @@ internal class Overlay : IDisposable
 	private void DrawBookmark(Bookmark bookmark, ref Bookmark? removing)
 	{
 		ImGui.PushID(bookmark.Folder + bookmark.Url);
-		string name = TextCleaner.ForGameFont(bookmark.Title);
-		if (name.Length == 0) { name = bookmark.Url; }
-
-		if (ImGui.Selectable(name.Length > 60 ? name[..59] + "…" : name))
+		if (ImGui.Selectable(bookmark.Title.Length > 60 ? bookmark.Title[..59] + "…" : bookmark.Title))
 		{
 			Navigate(bookmark.Url);
 			ImGui.CloseCurrentPopup();
@@ -772,7 +768,7 @@ internal class Overlay : IDisposable
 			foreach (var match in matches)
 			{
 				ImGui.PushID(match.Url);
-				string title = TextCleaner.ForGameFont(match.Title) is { Length: > 0 } cleaned ? cleaned : match.Url;
+				string title = match.Title.Length > 0 ? match.Title : match.Url;
 				if (ImGui.Selectable(title.Length > 50 ? title[..49] + "…" : title)) { chosen = match.Url; }
 
 				ImGui.PopID();
