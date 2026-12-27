@@ -205,7 +205,7 @@ internal class RenderProcess : IDisposable
 
 	private Process SetupProcess()
 	{
-		string cefAssemblyDir = _dependencyManager.GetDependencyPathFor("cef");
+		string cefAssemblyDir = _dependencyManager.GetDependencyPathFor("cef-158");
 
 		RenderParams processArgs = new()
 		{
@@ -230,8 +230,8 @@ internal class RenderProcess : IDisposable
 			RedirectStandardError = true
 		};
 
-		process.OutputDataReceived += (_, args) => Services.PluginLog.Info($"[Render]: {args.Data}");
-		process.ErrorDataReceived += (_, args) => Services.PluginLog.Error($"[Render]: {args.Data}");
+		process.OutputDataReceived += (_, args) => { if (!string.IsNullOrEmpty(args.Data)) Services.PluginLog.Info($"[Render]: {args.Data}"); };
+		process.ErrorDataReceived += (_, args) => { if (!string.IsNullOrEmpty(args.Data)) Services.PluginLog.Error($"[Render]: {args.Data}"); };
 
 		return process;
 	}

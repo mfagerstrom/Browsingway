@@ -41,9 +41,11 @@ public class DependencyManager : IDisposable
 
 	private static readonly Dependency[] _dependencies =
 	{
-		new("https://github.com/Styr1x/Browsingway/releases/download/cef-binaries/cefsharp-{VERSION}.zip", "cef",
-			"143.0.9+ge88e818+chromium-143.0.7499.40",
-			"2911B142BE2B9F8555FD7A2FF28B47ADFFF531D4E509BD8E0020FA0771DADAA4")
+		// Discord turns away older versions. There is no ready-made download of this one yet: put the files of the NuGet packages
+		// CefSharp.Common.NETCore 158.0.70 and chromiumembeddedframework.runtime.win-x64 158.0.7 in dependencies/cef-158 (the languages, from CEF/win-x64/locales, in its locales folder), with this version in a file named VERSION.
+		new("https://github.com/Styr1x/Browsingway/releases/download/cef-binaries/cefsharp-{VERSION}.zip", "cef-158",
+			"158.0.7+g8900448+chromium-158.0.8127.108",
+			"")
 	};
 
 	private readonly string _debugCheckDir;
