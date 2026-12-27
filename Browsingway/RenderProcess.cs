@@ -203,6 +203,10 @@ internal class RenderProcess : IDisposable
 		return _hasExited;
 	}
 
+	/// <summary>Three minutes after it starts, Chrome tries Direct3D 12 to see what the graphics card can do. That fails under Wine, and nothing here needs it.</summary>
+	private static bool IsGraphicsCheck(string line) =>
+		line.Contains("D3D12CreateDevice failed") || line.Contains("backend=BackendType::D3D12") || line.Contains(@"third_party\dawn\src\dawn\native\d3d");
+
 	private Process SetupProcess()
 	{
 		string cefAssemblyDir = _dependencyManager.GetDependencyPathFor("cef-158");
@@ -231,7 +235,12 @@ internal class RenderProcess : IDisposable
 		};
 
 		process.OutputDataReceived += (_, args) => { if (!string.IsNullOrEmpty(args.Data)) Services.PluginLog.Info($"[Render]: {args.Data}"); };
-		process.ErrorDataReceived += (_, args) => { if (!string.IsNullOrEmpty(args.Data)) Services.PluginLog.Error($"[Render]: {args.Data}"); };
+		process.ErrorDataReceived += (_, args) =>
+		{
+			if (string.IsNullOrEmpty(args.Data)) { return; }
+			if (IsGraphicsCheck(args.Data)) { Services.PluginLog.Debug($"[Render]: {args.Data}"); }
+			else { Services.PluginLog.Error($"[Render]: {args.Data}"); }
+		};
 
 		return process;
 	}
