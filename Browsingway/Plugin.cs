@@ -1,4 +1,5 @@
 ﻿using Browsingway.Common;
+using Dalamud.Interface;
 using Dalamud.Game.Command;
 using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
@@ -280,17 +281,32 @@ public class Plugin : IDalamudPlugin
 		overlay.InjectUserCss(config.CustomCss);
 	}
 
+	/// <summary>From this shape on (3840 x 1200 is 3.2) cutscenes fill only the middle of the screen and leave room at the sides.</summary>
+	private const float _ultraWide = 3f;
+
 	private void Render()
 	{
-		_dependencyManager.Render();
-		_settings?.Render();
+		// Dalamud hides a plugin's windows during cutscenes as a whole, so when the browser may stay, the rest is left out here.
+		Vector2 screen = ImGui.GetMainViewport().Size;
+		IUiBuilder ui = Services.PluginInterface.UiBuilder;
+		ui.DisableCutsceneUiHide = screen.Y > 0 && screen.X / screen.Y >= _ultraWide;
+		bool browserOnly = ui.CutsceneActive && ui.DisableCutsceneUiHide;
+
+		if (!browserOnly)
+		{
+			_dependencyManager.Render();
+			_settings?.Render();
+		}
 
 		ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(0, 0));
 
 		_renderProcess?.EnsureRenderProcessIsAlive();
 		_actHandler.Check();
 
-		foreach (Overlay overlay in _overlays.Values) { overlay.Render(); }
+		foreach ((Guid guid, Overlay overlay) in _overlays)
+		{
+			if (!browserOnly || guid == _settings?.Config.BrowserOverlay) { overlay.Render(); }
+		}
 
 		ImGui.PopStyleVar();
 	}
