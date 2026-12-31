@@ -73,6 +73,7 @@ internal class Overlay : IDisposable
 	private int _findIndex;
 	private readonly List<Tab> _tabs = [];
 	private int _active;
+	private Tab? _restoring; // the tab that was open last time, until the tab bar shows it
 	private Tab? _selectRequest;
 
 	private Tab Current => _tabs[Math.Clamp(_active, 0, _tabs.Count - 1)];
@@ -107,6 +108,7 @@ internal class Overlay : IDisposable
 		if (_tabs.Count == 0) { _tabs.Add(new Tab(overlayConfig.Guid, overlayConfig.Url)); }
 
 		_active = Math.Clamp(overlayConfig.ActiveTab, 0, _tabs.Count - 1);
+		_restoring = Current;
 		_texErrorIcon = Services.TextureProvider.GetFromFile(Path.Combine(pluginDir, "dead.png"));
 	}
 
@@ -805,7 +807,8 @@ internal class Overlay : IDisposable
 			{
 				Tab tab = _tabs[i];
 				ImGuiTabItemFlags flags = ImGuiTabItemFlags.NoPushId;
-				if (_selectRequest == tab)
+				if (_selectRequest is not null) { _restoring = null; }
+				if (_selectRequest == tab || _restoring == tab)
 				{
 					flags |= ImGuiTabItemFlags.SetSelected;
 					_selectRequest = null;
@@ -816,7 +819,9 @@ internal class Overlay : IDisposable
 				bool shown = _tabs.Count > 1 ? ImGui.BeginTabItem(label, ref open, flags) : ImGui.BeginTabItem(label, flags);
 				if (shown)
 				{
-					_active = i;
+					// A new tab bar opens on its first tab, which must not replace the remembered one.
+					if (_restoring == tab) { _restoring = null; }
+					if (_restoring is null) { _active = i; }
 					ImGui.EndTabItem();
 				}
 
@@ -828,7 +833,11 @@ internal class Overlay : IDisposable
 
 		ImGui.PopStyleColor(3);
 		ImGui.PopStyleVar();
-		if (closing is not null) { CloseTab(closing); }
+		if (closing is not null)
+		{
+			_restoring = null;
+			CloseTab(closing);
+		}
 	}
 
 	private static bool NavButton(string id, FontAwesomeIcon icon, bool enabled, float size)

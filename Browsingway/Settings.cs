@@ -33,7 +33,11 @@ internal class Settings : IDisposable
 		Config = Services.PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
 	}
 
-	public void Dispose() { }
+	public void Dispose()
+	{
+		// A change from the last second, such as another tab, would otherwise be lost.
+		if (_saveDebounceTimer is not null) { SaveSettings(); }
+	}
 
 	public void OnActAvailabilityChanged(bool available)
 	{

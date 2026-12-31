@@ -25,7 +25,11 @@ internal class Overlay : IDisposable
 	private bool _visible = true;
 
 	/// <summary>Raised when the address, title, loading state or history changes.</summary>
-	public event Action<NavStateMessage>? NavStateChanged;
+	public Func<NavStateMessage, Task>? NavStateChanged;
+
+	private readonly object _navLock = new();
+	private bool _navSending;
+	private bool _navAgain;
 
 	/// <summary>Raised when the page asks for a new window, with the address it wants.</summary>
 	public event Action<string>? NewWindowRequested;
@@ -215,19 +219,55 @@ internal class Overlay : IDisposable
 		}
 	}
 
-	private void PublishNavState()
+	/// <summary>Sends the state one message at a time. The receiver handles each message on a thread of its own, so of two sent right after each
+	/// other, as when a page finishes loading at once, the older could be applied last and leave the window loading forever.</summary>
+	private async void PublishNavState()
 	{
-		if (_browser is null) { return; }
-
-		NavStateChanged?.Invoke(new NavStateMessage
+		lock (_navLock)
 		{
-			Guid = Guid.Empty.ToByteArray(), // the caller fills in the real id
-			Url = _browser.Address ?? "",
-			Title = _title,
-			CanGoBack = _browser.CanGoBack,
-			CanGoForward = _browser.CanGoForward,
-			IsLoading = _browser.IsLoading
-		});
+			if (_navSending)
+			{
+				_navAgain = true;
+				return;
+			}
+
+			_navSending = true;
+		}
+
+		while (true)
+		{
+			try
+			{
+				if (_browser is not null && NavStateChanged is { } send)
+				{
+					await send(new NavStateMessage
+					{
+						Guid = Guid.Empty.ToByteArray(), // the caller fills in the real id
+						Url = _browser.Address ?? "",
+						Title = _title,
+						CanGoBack = _browser.CanGoBack,
+						CanGoForward = _browser.CanGoForward,
+						IsLoading = _browser.IsLoading
+					});
+				}
+			}
+			catch (Exception e)
+			{
+				// The tab or the game is closing.
+				Console.WriteLine($"Could not send the page state: {e.Message}");
+			}
+
+			lock (_navLock)
+			{
+				if (!_navAgain)
+				{
+					_navSending = false;
+					return;
+				}
+
+				_navAgain = false;
+			}
+		}
 	}
 
 	public void Zoom(float zoom)

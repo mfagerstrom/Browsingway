@@ -94,7 +94,7 @@ public class Plugin : IDalamudPlugin
 				return;
 			}
 
-			Services.Framework.RunOnFrameworkThread(() =>
+			RunInOrder(() =>
 			{
 				if (_settings is not null)
 				{
@@ -104,7 +104,7 @@ public class Plugin : IDalamudPlugin
 		};
 		_renderProcess.Rpc.SetCursor += msg =>
 		{
-			Services.Framework.RunOnFrameworkThread(() =>
+			RunInOrder(() =>
 			{
 				Guid guid = new(msg.Guid.Span);
 				_overlays.Values.FirstOrDefault(o => o.OwnsTab(guid))?.SetCursor(guid, msg.Cursor);
@@ -112,7 +112,7 @@ public class Plugin : IDalamudPlugin
 		};
 		_renderProcess.Rpc.NavState += msg =>
 		{
-			Services.Framework.RunOnFrameworkThread(() =>
+			RunInOrder(() =>
 			{
 				Guid guid = new(msg.Guid.Span);
 				_overlays.Values.FirstOrDefault(o => o.OwnsTab(guid))?.SetNavState(guid, msg.Url, msg.Title, msg.CanGoBack, msg.CanGoForward, msg.IsLoading);
@@ -120,7 +120,7 @@ public class Plugin : IDalamudPlugin
 		};
 		_renderProcess.Rpc.Download += msg =>
 		{
-			Services.Framework.RunOnFrameworkThread(() =>
+			RunInOrder(() =>
 			{
 				string text = msg.State switch
 				{
@@ -133,7 +133,7 @@ public class Plugin : IDalamudPlugin
 		};
 		_renderProcess.Rpc.FindResult += msg =>
 		{
-			Services.Framework.RunOnFrameworkThread(() =>
+			RunInOrder(() =>
 			{
 				Guid guid = new(msg.Guid.Span);
 				_overlays.Values.FirstOrDefault(o => o.OwnsTab(guid))?.SetFindResult(guid, msg.Count, msg.Active);
@@ -141,7 +141,7 @@ public class Plugin : IDalamudPlugin
 		};
 		_renderProcess.Rpc.OpenTab += msg =>
 		{
-			Services.Framework.RunOnFrameworkThread(() =>
+			RunInOrder(() =>
 			{
 				Guid guid = new(msg.Guid.Span);
 				_overlays.Values.FirstOrDefault(o => o.OwnsTab(guid))?.OpenTab(msg.Url);
@@ -149,7 +149,7 @@ public class Plugin : IDalamudPlugin
 		};
 		_renderProcess.Rpc.UpdateTexture += msg =>
 		{
-			Services.Framework.RunOnFrameworkThread(() =>
+			RunInOrder(() =>
 			{
 				Guid guid = new(msg.Guid.Span);
 				if (_overlays.Values.FirstOrDefault(o => o.OwnsTab(guid)) is { } overlay)
@@ -279,6 +279,23 @@ public class Plugin : IDalamudPlugin
 	{
 		Overlay overlay = _overlays[config.Guid];
 		overlay.InjectUserCss(config.CustomCss);
+	}
+
+	private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _fromRenderer = new();
+
+	/// <summary>Runs this on the game's thread, after everything handed over before it. Dalamud runs what it is given for one frame in no fixed order,
+	/// which could leave a page that had finished shown as loading.</summary>
+	private void RunInOrder(Action action)
+	{
+		_fromRenderer.Enqueue(action);
+		_ = Services.Framework.RunOnFrameworkThread(() =>
+		{
+			while (_fromRenderer.TryDequeue(out Action? next))
+			{
+				try { next(); }
+				catch (Exception e) { Services.PluginLog.Error(e, "Could not handle a message from the browser"); }
+			}
+		});
 	}
 
 	/// <summary>From this shape on (3840 x 1200 is 3.2) cutscenes fill only the middle of the screen and leave room at the sides.</summary>

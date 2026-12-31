@@ -215,10 +215,10 @@ internal static class Program
 			overlay.DownloadChanged += (name, path, state) => _ = _rpc.Download(guid, name, path, state);
 			overlay.FindResult += (count, active) => _ = _rpc.FindResult(guid, count, active);
 			overlay.NewWindowRequested += url => _ = _rpc.OpenTab(guid, url);
-			overlay.NavStateChanged += state =>
+			overlay.NavStateChanged = state =>
 			{
 				state.Guid = msg.Guid;
-				_ = _rpc.NavState(state);
+				return _rpc.NavState(state);
 			};
 
 			renderHandler.CursorChanged += (o, cursor) =>
