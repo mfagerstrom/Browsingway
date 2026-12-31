@@ -34,6 +34,7 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 	private Rect _popupRect;
 	private ID3D11Texture2D* _popupTexture;
 	private bool _popupVisible;
+	private bool _disposed;
 	private ID3D11Texture2D* _sharedTexture;
 
 	private IntPtr _sharedTextureHandle = IntPtr.Zero;
@@ -71,16 +72,26 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 
 	public void Dispose()
 	{
-		_sharedTexture->Release();
-		_viewTexture->Release();
-		if (_popupTexture != null)
+		lock (_renderLock)
 		{
-			_popupTexture->Release();
-		}
+			if (_disposed) { return; }
 
-		foreach (IntPtr texturePtr in _obsoleteTextures)
-		{
-			((ID3D11Texture2D*)texturePtr)->Release();
+			// The browser is closed after this, and may still paint until then.
+			_disposed = true;
+			_sharedTexture->Release();
+			_viewTexture->Release();
+			if (_popupTexture != null)
+			{
+				_popupTexture->Release();
+			}
+
+			foreach (IntPtr texturePtr in _obsoleteTextures)
+			{
+				((ID3D11Texture2D*)texturePtr)->Release();
+			}
+
+			_sharedTexture = _viewTexture = _popupTexture = null;
+			_obsoleteTextures = [];
 		}
 	}
 
@@ -109,6 +120,8 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 	{
 		lock (_renderLock)
 		{
+			if (_disposed) { return; }
+
 			ID3D11Texture2D* targetTexture = type switch
 			{
 				PaintElementType.View => _viewTexture,
@@ -218,6 +231,8 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 
 	public void OnPopupSize(Rect rect)
 	{
+		if (_disposed) { return; }
+
 		_popupRect = DpiScaling.ScaleScreenRect(rect);
 
 		// I'm really not sure if this happens. If it does, frequently - will probably need 2x shared textures and some jazz.

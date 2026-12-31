@@ -207,6 +207,10 @@ internal class RenderProcess : IDisposable
 	private static bool IsGraphicsCheck(string line) =>
 		line.Contains("D3D12CreateDevice failed") || line.Contains("backend=BackendType::D3D12") || line.Contains(@"third_party\dawn\src\dawn\native\d3d");
 
+	/// <summary>Lines Chrome writes as errors that are not: hints that a page's 3D drawing is slow, and a line without any detail from inside Chrome itself.</summary>
+	private static bool IsChromeNote(string line) =>
+		line.Contains("GL Driver Message (OpenGL, Performance") || line.StartsWith("Hash Manager Error");
+
 	private Process SetupProcess()
 	{
 		string cefAssemblyDir = _dependencyManager.GetDependencyPathFor("cef-158");
@@ -238,7 +242,7 @@ internal class RenderProcess : IDisposable
 		process.ErrorDataReceived += (_, args) =>
 		{
 			if (string.IsNullOrEmpty(args.Data)) { return; }
-			if (IsGraphicsCheck(args.Data)) { Services.PluginLog.Debug($"[Render]: {args.Data}"); }
+			if (IsGraphicsCheck(args.Data) || IsChromeNote(args.Data)) { Services.PluginLog.Debug($"[Render]: {args.Data}"); }
 			else { Services.PluginLog.Error($"[Render]: {args.Data}"); }
 		};
 

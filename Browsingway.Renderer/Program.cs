@@ -70,8 +70,9 @@ internal static class Program
 			_isShuttingDown = true;
 		}
 
-		DxHandler.Shutdown();
+		// Chrome first: it keeps painting pages until it has stopped, and that needs the graphics device.
 		CefHandler.Shutdown();
+		DxHandler.Shutdown();
 	}
 
 	// TODO: move RPC stuff away
